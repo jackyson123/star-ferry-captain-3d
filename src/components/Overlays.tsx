@@ -1,10 +1,11 @@
 "use client";
 
 import { AnchorIcon, FerryGlyph, StarIcon } from "@/components/icons";
+import { CAPTAIN_RANKS } from "@/lib/game/constants";
 import type { Strings } from "@/lib/game/i18n";
 import { ROUTES, ROUTE_ORDER } from "@/lib/game/routes";
-import { formatClock, formatScore } from "@/lib/game/scoring";
-import type { HudSnapshot, Lang, RouteId, RouteRecord } from "@/lib/game/types";
+import { captainRank, formatClock, formatScore } from "@/lib/game/scoring";
+import type { DockResult, HudSnapshot, Lang, RouteId, RouteRecord } from "@/lib/game/types";
 
 export interface OverlaysProps {
   hud: HudSnapshot;
@@ -18,6 +19,58 @@ export interface OverlaysProps {
   onNext: () => void;
   onHome: () => void;
   onResume: () => void;
+  onContinueLeg: () => void;
+}
+
+function RankCard({ totalStars, lang, s }: { totalStars: number; lang: Lang; s: Strings }) {
+  const tc = lang === "tc";
+  const rank = captainRank(totalStars);
+  const maxStars = ROUTE_ORDER.length * 3;
+  return (
+    <div className="rank-card" data-testid="rank-card" data-rank={rank.index} data-stars={totalStars}>
+      <span className="rank-icon" aria-hidden="true">
+        {rank.icon}
+      </span>
+      <div className="rank-info">
+        <span className="rank-kicker">{s.rankLabel}</span>
+        <strong className="rank-name" data-testid="rank-name">
+          {tc ? rank.name : rank.nameEn}
+        </strong>
+        <div className="rank-progress" aria-hidden="true">
+          <i style={{ width: `${Math.round(rank.progress * 100)}%` }} />
+        </div>
+        <span className="rank-next" data-testid="rank-next">
+          ⭐ {totalStars}/{maxStars} ·{" "}
+          {rank.nextStars !== null
+            ? `${s.nextRank}: ${rank.nextName} (${rank.nextStars}★)`
+            : s.maxRank}
+        </span>
+      </div>
+      <span className="rank-medals" aria-hidden="true">
+        {CAPTAIN_RANKS.map((r) => (
+          <i key={r.id} className={r.minStars <= totalStars ? "on" : ""} title={tc ? r.name : r.nameEn}>
+            {r.icon}
+          </i>
+        ))}
+      </span>
+    </div>
+  );
+}
+
+function LegBreakdown({ res, s, tc }: { res: DockResult; s: Strings; tc: boolean }) {
+  if (!res.legs || res.legs.length < 2) return null;
+  return (
+    <div className="leg-breakdown" data-testid="leg-breakdown">
+      {res.legs.map((leg, i) => (
+        <div key={i} className="leg-row" data-testid={`leg-score-${i}`}>
+          <span>
+            {tc ? (i === 0 ? "第 1 程" : "第 2 程") : `LEG ${i + 1}`} · {s.gradeTitle[leg.grade].split("·")[0].trim()}
+          </span>
+          <b>+{formatScore(leg.score)}</b>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function Overlays({
@@ -32,6 +85,7 @@ export function Overlays({
   onNext,
   onHome,
   onResume,
+  onContinueLeg,
 }: OverlaysProps) {
   const tc = lang === "tc";
 
@@ -60,8 +114,9 @@ export function Overlays({
                   type="button"
                   role="radio"
                   aria-checked={active}
-                  className={`route-card${active ? " active" : ""}${r.night ? " night" : ""}`}
+                  className={`route-card${active ? " active" : ""}${r.night ? " night" : ""}${r.legs > 1 ? " shuttle" : ""}`}
                   data-testid={`route-card-${id}`}
+                  data-occupied={r.legOccupied[0] === null ? "none" : String(r.legOccupied[0])}
                   onClick={() => onSelectRoute(id)}
                 >
                   <span className="rc-name">{tc ? r.name : r.nameEn}</span>
@@ -83,6 +138,7 @@ export function Overlays({
               );
             })}
           </div>
+          <RankCard totalStars={hud.totalStars} lang={lang} s={s} />
           <button type="button" className="cta-button" data-testid="start-button" onClick={() => onStart(selectedRoute)}>
             <AnchorIcon size={20} />
             <span>
@@ -120,13 +176,47 @@ export function Overlays({
     );
   }
 
+  /* ------------------------------------------------ shuttle: leg 1 complete, ready for leg 2 */
+  if (hud.phase === "leg" && hud.result) {
+    const r = hud.result;
+    return (
+      <div className="overlay" data-testid="leg-overlay" data-grade={r.grade} data-stars={r.stars}>
+        <div className={`panel result-panel leg-panel grade-${r.grade}`}>
+          <p className="result-kicker">{s.legComplete}</p>
+          <h2 className="grade-title" data-testid="leg-title">
+            {s.gradeTitle[r.grade]}
+          </h2>
+          <div className="result-stars" data-testid="leg-stars" data-stars={r.stars}>
+            {[0, 1, 2].map((i) => (
+              <StarIcon key={i} filled={i < r.stars} size={38} />
+            ))}
+          </div>
+          <div className="result-score-row">
+            <strong data-testid="leg-score">{formatScore(r.score)}</strong>
+          </div>
+          <p className="grade-sub">{s.legCompleteSub}</p>
+          <div className="panel-actions">
+            <button type="button" className="cta-button" data-testid="continue-leg-button" onClick={onContinueLeg}>
+              <AnchorIcon size={20} />
+              <span>{s.continueLeg}</span>
+            </button>
+            <button type="button" className="ghost-button" data-testid="leg-home-button" onClick={onHome}>
+              {s.backToRoutes}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   /* ------------------------------------------------ docked (success) */
   if (hud.phase === "docked" && hud.result) {
     const r = hud.result;
+    const rankedUp = hud.rankIndex > hud.prevRankIndex;
     return (
       <div className="overlay" data-testid="result-overlay" data-grade={r.grade} data-stars={r.stars}>
         <div className={`panel result-panel grade-${r.grade}`}>
-          <p className="result-kicker">{s.resultScore}</p>
+          <p className="result-kicker">{r.legs && r.legs.length > 1 ? s.resultSubtitle : s.resultScore}</p>
           <h2 className="grade-title" data-testid="grade-title">
             {s.gradeTitle[r.grade]}
           </h2>
@@ -144,6 +234,7 @@ export function Overlays({
               </span>
             )}
           </div>
+          <LegBreakdown res={r} s={s} tc={tc} />
           <dl className="breakdown">
             <div>
               <dt>{s.labelBase}</dt>
@@ -157,6 +248,24 @@ export function Overlays({
               <dt>{s.labelPrecision}</dt>
               <dd>+{formatScore(r.precisionBonus)}</dd>
             </div>
+            {r.bonus > 0 && (
+              <>
+                <div>
+                  <dt>{s.labelCourtesy}</dt>
+                  <dd>+{formatScore(r.courtesyBonus)}</dd>
+                </div>
+                <div>
+                  <dt>{s.labelGates}</dt>
+                  <dd>
+                    +{formatScore(r.gateBonus)} ({r.gatesHit})
+                  </dd>
+                </div>
+                <div>
+                  <dt>{s.labelCombo}</dt>
+                  <dd>×{r.bestCombo}</dd>
+                </div>
+              </>
+            )}
             <div>
               <dt>{s.labelSpeed}</dt>
               <dd>
@@ -177,6 +286,19 @@ export function Overlays({
               </dd>
             </div>
           </dl>
+          <div className="result-rank" data-testid="result-rank" data-rank={hud.rankIndex}>
+            <span className="rank-icon" aria-hidden="true">
+              {CAPTAIN_RANKS[hud.rankIndex].icon}
+            </span>
+            <span>
+              {s.rankLabel}: <b>{tc ? CAPTAIN_RANKS[hud.rankIndex].name : CAPTAIN_RANKS[hud.rankIndex].nameEn}</b>
+            </span>
+            {rankedUp && (
+              <em className="rank-up" data-testid="rank-up">
+                {s.rankUp}! ⭐ {hud.totalStars}
+              </em>
+            )}
+          </div>
           <div className="panel-actions">
             <button type="button" className="cta-button" data-testid="retry-button" onClick={onRetry}>
               {s.retry}
@@ -193,7 +315,7 @@ export function Overlays({
     );
   }
 
-  /* ------------------------------------------------ failed (crash / pier / barge / buoy / timeout) */
+  /* ------------------------------------------------ failed (crash / pier / barge / buoy / occupied / police / timeout) */
   if (hud.phase === "failed") {
     const reason = hud.failReason ?? "crash";
     return (

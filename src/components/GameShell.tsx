@@ -18,6 +18,23 @@ import type {
   RouteId,
   RouteRecord,
 } from "@/lib/game/types";
+
+function buildRadar(sim: GameSim): RadarData {
+  return {
+    x: sim.boat.x,
+    z: sim.boat.z,
+    heading: sim.boat.heading,
+    barges: sim.barges.map((b) => ({ x: b.x, z: b.z, len: b.len, wid: b.wid, yielding: b.yieldT > 0 })),
+    buoys: sim.route.buoys.map((b) => ({ ...b })),
+    status: sim.approachStatus(),
+    berths: sim.berthSnapshots(),
+    gates: sim.gates.map((g) => ({ ...g })),
+    police: sim.police ? { x: sim.police.x, z: sim.police.z, dir: sim.police.dir, active: sim.police.active, yielded: sim.police.yielded } : null,
+    alert: sim.alertT > 0 ? sim.alert : null,
+    occupied: sim.occupied,
+    combo: sim.combo,
+  };
+}
 import { GameAudio } from "@/lib/scene/audio";
 import { GameWorld, type WorldDiagnostics, type WorldPoolStats } from "@/lib/scene/world";
 
@@ -41,6 +58,7 @@ interface FerryDebugApi {
   getState: () => FerryState;
   start: (routeId?: RouteId) => FerryState;
   retry: () => FerryState;
+  continueLeg: () => { ok: boolean; state: FerryState };
   home: () => FerryState;
   selectRoute: (id: RouteId) => FerryState;
   pause: () => FerryState;
@@ -88,6 +106,7 @@ export function GameShell() {
   const actionsRef = useRef<{
     start: (id?: RouteId) => void;
     retry: () => void;
+    continueLeg: () => void;
     next: () => void;
     home: () => void;
     resume: () => void;
@@ -105,6 +124,7 @@ export function GameShell() {
     central: { score: 0, stars: 0 },
     wanchai: { score: 0, stars: 0 },
     night: { score: 0, stars: 0 },
+    shuttle: { score: 0, stars: 0 },
   });
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -129,6 +149,7 @@ export function GameShell() {
       bestByRoute: { ...sim.bestByRoute },
       muted: mutedRef.current,
       lang: langRef.current,
+      totalStars: sim.totalStars(),
     };
     recordRef.current = next;
     saveRecord(next);
@@ -241,6 +262,38 @@ export function GameShell() {
               audio?.unlock();
               audio?.horn();
               break;
+            case "courtesy": {
+              audio?.courtesy();
+              const tx = ev.target === "barge" ? simInstance.barges.find((b) => b.id === ev.id)?.x : simInstance.police?.x;
+              const tz = ev.target === "barge" ? simInstance.barges.find((b) => b.id === ev.id)?.z : simInstance.police?.z;
+              if (typeof tx === "number" && typeof tz === "number") worldInstance.burst("courtesy", tx, tz);
+              showToast(`${s.toastCourtesy} +${formatScore(ev.bonus)}`, "good");
+              break;
+            }
+            case "gate": {
+              audio?.gate(ev.combo);
+              const gate = simInstance.gates.find((g) => g.id === ev.id);
+              if (gate) worldInstance.burst("gate", gate.x, gate.z);
+              showToast(`${s.toastGate} ×${ev.combo} +${formatScore(ev.points)}`, "gold");
+              break;
+            }
+            case "alert":
+              if (ev.kind === "police") audio?.siren();
+              else audio?.gust();
+              showToast(s.alert[ev.kind], "bad");
+              break;
+            case "gust":
+              audio?.gust();
+              break;
+            case "legComplete": {
+              worldInstance.resetEffects();
+              worldInstance.burst("dock", simInstance.boat.x, simInstance.boat.z);
+              audio?.bump(ev.result.grade === "perfect" ? 0.18 : 0.5);
+              audio?.legFanfare();
+              persist();
+              showToast(`${s.legComplete} +${formatScore(ev.result.score)}`, "gold");
+              break;
+            }
             case "throttle":
               audio?.telegraph();
               break;
@@ -265,6 +318,12 @@ export function GameShell() {
               break;
             case "barge":
               audio?.bump(1);
+              break;
+            case "occupied":
+              audio?.bump(1);
+              break;
+            case "police":
+              audio?.bump(0.9);
               break;
             case "boundary":
               showToast(s.toastBoundary, "bad");
@@ -309,6 +368,15 @@ export function GameShell() {
         handleEvents(simInstance.drainEvents());
         worldInstance.sync(simInstance, 1 / 60, elapsedRef.current, true);
         pushHud(simInstance, true);
+        (document.activeElement as HTMLElement | null)?.blur?.();
+      };
+      const continueLeg = () => {
+        audio?.unlock();
+        if (simInstance.continueLeg()) {
+          handleEvents(simInstance.drainEvents());
+          worldInstance.sync(simInstance, 1 / 60, elapsedRef.current, true);
+          pushHud(simInstance, true);
+        }
         (document.activeElement as HTMLElement | null)?.blur?.();
       };
       const nextGame = () => {
@@ -375,6 +443,7 @@ export function GameShell() {
       actionsRef.current = {
         start: startGame,
         retry: retryGame,
+        continueLeg,
         next: nextGame,
         home: goHome,
         resume: resumeGame,
@@ -415,6 +484,7 @@ export function GameShell() {
           audio?.unlock();
           if (phase === "title") startGame(selectedRouteRef.current);
           else if (phase === "docked") nextGame();
+          else if (phase === "leg") continueLeg();
           else if (phase === "failed") retryGame();
           else if (phase === "paused") resumeGame();
           return;
@@ -501,10 +571,7 @@ export function GameShell() {
         hornCount: simInstance.hornCount,
         fixedSteps: simInstance.fixedSteps,
         night: Number(worldInstance.night.toFixed(3)),
-        drift: {
-          x: simInstance.route.wind.x + simInstance.route.current.x,
-          z: simInstance.route.wind.z + simInstance.route.current.z,
-        },
+        drift: simInstance.drift(),
       });
       const tick = (dt: number) => {
         elapsedRef.current += dt;
@@ -531,14 +598,7 @@ export function GameShell() {
         if (stepped > 0) afterTicks();
         return snapshot();
       };
-      const radarData = (): RadarData => ({
-        x: simInstance.boat.x,
-        z: simInstance.boat.z,
-        heading: simInstance.boat.heading,
-        barges: simInstance.barges.map((b) => ({ x: b.x, z: b.z, len: b.len, wid: b.wid })),
-        buoys: simInstance.route.buoys.map((b) => ({ ...b })),
-        status: simInstance.approachStatus(),
-      });
+      const radarData = (): RadarData => buildRadar(simInstance);
 
       debugWindow().__ferry = {
         get ready() {
@@ -552,6 +612,15 @@ export function GameShell() {
         retry: () => {
           retryGame();
           return snapshot();
+        },
+        continueLeg: () => {
+          const ok = simInstance.continueLeg();
+          if (ok) {
+            handleEvents(simInstance.drainEvents());
+            worldInstance.sync(simInstance, 1 / 60, elapsedRef.current, true);
+            pushHud(simInstance, true);
+          }
+          return { ok, state: snapshot() };
         },
         home: () => {
           goHome();
@@ -700,6 +769,7 @@ export function GameShell() {
     actionsRef.current?.selectRoute(id);
   }, []);
   const onRetry = useCallback(() => actionsRef.current?.retry(), []);
+  const onContinueLeg = useCallback(() => actionsRef.current?.continueLeg(), []);
   const onNext = useCallback(() => actionsRef.current?.next(), []);
   const onHome = useCallback(() => actionsRef.current?.home(), []);
   const onResume = useCallback(() => actionsRef.current?.resume(), []);
@@ -732,16 +802,22 @@ export function GameShell() {
           getRadar={() => {
             const sim = simRef.current;
             if (!sim) {
-              return { x: 0, z: 0, heading: 0, barges: [], buoys: [], status: "far" };
+              return {
+                x: 0,
+                z: 0,
+                heading: 0,
+                barges: [],
+                buoys: [],
+                status: "far",
+                berths: [],
+                gates: [],
+                police: null,
+                alert: null,
+                occupied: null,
+                combo: 0,
+              };
             }
-            return {
-              x: sim.boat.x,
-              z: sim.boat.z,
-              heading: sim.boat.heading,
-              barges: sim.barges.map((b) => ({ x: b.x, z: b.z, len: b.len, wid: b.wid })),
-              buoys: sim.route.buoys.map((b) => ({ ...b })),
-              status: sim.approachStatus(),
-            };
+            return buildRadar(sim);
           }}
         />
       )}
@@ -758,6 +834,7 @@ export function GameShell() {
           onNext={onNext}
           onHome={onHome}
           onResume={onResume}
+          onContinueLeg={onContinueLeg}
         />
       )}
       {(!ready || !hud) && (

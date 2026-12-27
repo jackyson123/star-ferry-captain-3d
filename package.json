@@ -1,8 +1,8 @@
 {
   "name": "star-ferry-captain-3d",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "香港天星小輪・泊岸王 3D · Star Ferry Captain 3D — a cel-shaded 3D Victoria Harbour Star Ferry driving and docking arcade game: helm the green Star Ferry across the harbour, fight crosswind, current, barges and buoys, and kiss the Tsim Sha Tsui berth. Built with Next.js 15, React 19, TypeScript, Tailwind CSS, Three.js and Web Audio.",
+  "description": "香港天星小輪・泊岸王 3D · Star Ferry Captain 3D — a cel-shaded 3D Victoria Harbour Star Ferry driving and docking arcade game: helm the green Star Ferry across the harbour, fight crosswind, gusty squalls, barges, a marine police launch and buoys, steer through harbour boost gates, choose between twin berths, sound the horn to make vessels yield, and kiss the Tsim Sha Tsui berth — plus a two-leg shuttle challenge and captain ranks. Built with Next.js 15, React 19, TypeScript, Tailwind CSS, Three.js (PBR, planar water reflections, bloom, volumetric mist, colour grade) and Web Audio.",
   "license": "MIT",
   "scripts": {
     "dev": "next dev",

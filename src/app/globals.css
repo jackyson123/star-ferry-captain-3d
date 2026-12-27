@@ -1470,3 +1470,374 @@ button {
     width: 108px;
   }
 }
+
+/* ------------------------------------------------------------------ v2 gameplay HUD */
+
+.route-cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.route-card.shuttle {
+  background: linear-gradient(180deg, rgba(18, 86, 108, 0.78), rgba(8, 32, 56, 0.88));
+  border-color: rgba(110, 240, 255, 0.42);
+}
+
+.leg-chip {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.62em;
+  letter-spacing: 1px;
+  vertical-align: middle;
+  color: #06202c;
+  background: linear-gradient(180deg, #9ff4ff, #4cd6ef);
+  border: 1px solid #0d4a5c;
+}
+
+.gate-chip,
+.combo-chip,
+.bonus-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: clamp(9px, 0.8vw, 12px);
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+.gate-chip {
+  background: rgba(6, 40, 56, 0.85);
+  border: 1.5px solid rgba(110, 240, 255, 0.6);
+  color: #b9f4ff;
+}
+
+.combo-chip {
+  background: linear-gradient(180deg, rgba(255, 224, 130, 0.95), rgba(232, 150, 15, 0.95));
+  color: #3a2200;
+  border: 1.5px solid #8a5a00;
+  box-shadow: 0 0 12px rgba(255, 210, 74, 0.6);
+  animation: combo-pop 0.7s ease-in-out infinite;
+}
+
+@keyframes combo-pop {
+  50% {
+    transform: scale(1.06);
+    box-shadow: 0 0 18px rgba(255, 210, 74, 0.9);
+  }
+}
+
+.bonus-chip {
+  background: rgba(36, 26, 6, 0.82);
+  border: 1.5px solid rgba(255, 210, 74, 0.6);
+  color: #ffe9a8;
+}
+
+.wind-chip.gust {
+  color: #ffe27a;
+  animation: gust-shake 0.32s linear infinite;
+}
+
+@keyframes gust-shake {
+  25% {
+    transform: translateX(-2px);
+  }
+  75% {
+    transform: translateX(2px);
+  }
+}
+
+.berth-row {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.berth-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 9px;
+  border-radius: 999px;
+  font-size: clamp(9px, 0.78vw, 12px);
+  background: rgba(10, 30, 60, 0.8);
+  border: 1.5px solid rgba(150, 210, 255, 0.4);
+  color: #cfe6ff;
+  white-space: nowrap;
+}
+
+.berth-chip b {
+  font-weight: 700;
+  color: #f4fbff;
+}
+
+.berth-chip em {
+  font-style: normal;
+  font-weight: 700;
+  font-size: 0.86em;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(150, 210, 255, 0.2);
+  color: #bfe1ff;
+}
+
+.berth-chip.target {
+  border-color: #6dffb0;
+  box-shadow: 0 0 12px rgba(70, 255, 140, 0.35);
+}
+
+.berth-chip.target em {
+  background: rgba(70, 255, 140, 0.3);
+  color: #b6ffd0;
+}
+
+.berth-chip.occupied {
+  border-color: rgba(255, 110, 90, 0.8);
+  background: rgba(70, 16, 12, 0.8);
+  color: #ffc2b6;
+}
+
+.berth-chip.occupied em {
+  background: rgba(255, 110, 90, 0.35);
+  color: #ffd2c2;
+}
+
+.alert-banner {
+  position: absolute;
+  left: 50%;
+  top: 20.5%;
+  transform: translateX(-50%);
+  padding: 5px 18px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: clamp(12px, 1.3vw, 19px);
+  letter-spacing: 1px;
+  white-space: nowrap;
+  color: #2a1c00;
+  background: linear-gradient(180deg, #fff2a8, #ffcf3a);
+  border: 2px solid #8a5a00;
+  box-shadow: 0 0 26px rgba(255, 205, 60, 0.75);
+  animation: alert-flash 0.5s ease-in-out infinite;
+  z-index: 26;
+}
+
+.alert-banner.tone-police {
+  background: linear-gradient(180deg, #d6ecff, #7fb6ff);
+  border-color: #103a7a;
+  color: #081c44;
+  box-shadow: 0 0 26px rgba(90, 150, 255, 0.75);
+}
+
+@keyframes alert-flash {
+  50% {
+    opacity: 0.62;
+    transform: translateX(-50%) scale(0.97);
+  }
+}
+
+.rank-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: rgba(20, 40, 80, 0.78);
+  border: 1.5px solid rgba(255, 215, 120, 0.55);
+  color: #ffe9b0;
+  font-size: clamp(9px, 0.8vw, 12px);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rank-badge i {
+  font-style: normal;
+}
+
+/* rank card on the title screen */
+.rank-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 7px 12px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(64, 46, 16, 0.62), rgba(22, 16, 10, 0.74));
+  border: 1.5px solid rgba(255, 214, 110, 0.5);
+  text-align: left;
+}
+
+.rank-icon {
+  font-size: 24px;
+  line-height: 1;
+  filter: drop-shadow(0 0 8px rgba(255, 210, 90, 0.6));
+}
+
+.rank-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rank-kicker {
+  font-family: var(--font-num);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1.6px;
+  color: #ffd98a;
+}
+
+.rank-name {
+  font-size: clamp(12px, 1vw, 15px);
+  color: #fff6d8;
+}
+
+.rank-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.rank-progress i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffb347, #ffe27a);
+  box-shadow: 0 0 8px rgba(255, 210, 90, 0.7);
+}
+
+.rank-next {
+  font-size: clamp(9px, 0.75vw, 11px);
+  color: #cfe6ff;
+}
+
+.rank-medals {
+  display: flex;
+  gap: 3px;
+}
+
+.rank-medals i {
+  font-style: normal;
+  font-size: 14px;
+  opacity: 0.25;
+}
+
+.rank-medals i.on {
+  opacity: 1;
+  filter: drop-shadow(0 0 6px rgba(255, 210, 90, 0.85));
+}
+
+/* shuttle leg card + result extras */
+.leg-panel {
+  border-color: rgba(110, 240, 255, 0.6);
+}
+
+.leg-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 2px;
+}
+
+.leg-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 10px;
+  background: rgba(10, 30, 60, 0.6);
+  border: 1px solid rgba(150, 215, 255, 0.3);
+  font-size: clamp(10px, 0.85vw, 12.5px);
+  color: #dff2ff;
+}
+
+.leg-row b {
+  color: #ffe9a8;
+  font-family: var(--font-num);
+}
+
+.result-rank {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 5px 12px;
+  border-radius: 12px;
+  background: rgba(22, 40, 74, 0.6);
+  border: 1px solid rgba(255, 215, 120, 0.35);
+  font-size: clamp(10px, 0.85vw, 12.5px);
+  color: #e3f3ff;
+}
+
+.result-rank .rank-icon {
+  font-size: 18px;
+}
+
+.result-rank b {
+  color: #ffe9a8;
+}
+
+.rank-up {
+  font-style: normal;
+  font-weight: 800;
+  color: #3a2200;
+  background: linear-gradient(180deg, #fff4c0, #ffd24a);
+  border: 1px solid #8a5a00;
+  padding: 1px 9px;
+  border-radius: 999px;
+  animation: best-pulse 0.9s ease-in-out infinite;
+}
+
+@media (max-width: 760px) {
+  .alert-banner {
+    top: 33%;
+    font-size: 11px;
+    padding: 3px 12px;
+  }
+
+  .gate-chip,
+  .combo-chip,
+  .bonus-chip,
+  .berth-chip,
+  .rank-badge {
+    font-size: 8.5px;
+    padding: 1px 6px;
+  }
+
+  .route-meta {
+    margin-top: 8px;
+    gap: 4px;
+  }
+
+  .berth-row {
+    margin-top: 4px;
+    gap: 4px;
+  }
+
+  .rank-card {
+    padding: 6px 9px;
+    gap: 7px;
+  }
+
+  .rank-medals i {
+    font-size: 11px;
+  }
+
+  .approach-hint {
+    top: 27%;
+  }
+
+  .title-panel .route-cards {
+    grid-template-columns: 1fr;
+  }
+}

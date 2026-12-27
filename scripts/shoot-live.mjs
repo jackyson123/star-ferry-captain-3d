@@ -17,9 +17,9 @@ const OUT = process.env.OUT ?? "/workspace/downloads";
 mkdirSync(OUT, { recursive: true });
 
 const ALL = [
-  { name: "desktop", width: 1440, height: 900, mobile: false, shot: "star-ferry-captain-3d-desktop.png" },
-  { name: "tablet", width: 980, height: 1400, mobile: false, shot: "star-ferry-captain-3d-tablet.png" },
-  { name: "mobile", width: 390, height: 844, mobile: true, shot: "star-ferry-captain-3d-mobile.png" },
+  { name: "desktop", width: 1440, height: 900, mobile: false, shot: "star-ferry-captain-3d-v2-desktop.png" },
+  { name: "tablet", width: 980, height: 1400, mobile: false, shot: "star-ferry-captain-3d-v2-tablet.png" },
+  { name: "mobile", width: 390, height: 844, mobile: true, shot: "star-ferry-captain-3d-v2-mobile.png" },
 ];
 const ONLY = process.env.ONLY ? process.env.ONLY.split(",") : null;
 const TARGETS = ALL.filter((t) => !ONLY || ONLY.includes(t.name));
@@ -85,6 +85,12 @@ for (const t of TARGETS) {
     return { w: c.width, h: c.height, cw: c.clientWidth, ch: c.clientHeight };
   });
   await shot(page, `${OUT}/star-ferry-captain-3d-${t.name}-title.png`);
+  const titleV2 = {
+    routeCards: await page.locator('[data-testid^="route-card-"]').count(),
+    shuttleCard: await page.getByTestId("route-card-shuttle").isVisible(),
+    rankCard: await page.getByTestId("rank-card").isVisible(),
+    rankName: (await page.getByTestId("rank-name").textContent())?.trim(),
+  };
 
   // start the Central route through the real UI
   const startBtn = page.getByTestId("start-button");
@@ -153,7 +159,7 @@ for (const t of TARGETS) {
   await page.evaluate(() => {
     window.__ferry.start("central");
     window.__ferry.clearBarges();
-    window.__ferry.setBoat({ x: 0.1, z: -4.8, heading: Math.PI, speed: 0.45 });
+    window.__ferry.setBoat({ x: -3.05, z: -4.8, heading: Math.PI, speed: 0.45 });
     window.__ferry.setThrottle(1);
     window.__ferry.stepFrames(10, 1 / 60);
   });
@@ -176,7 +182,7 @@ for (const t of TARGETS) {
   await page.evaluate(() => {
     window.__ferry.start("central");
     window.__ferry.clearBarges();
-    window.__ferry.setBoat({ x: 0, z: -8.62, heading: Math.PI, speed: 0.28 });
+    window.__ferry.setBoat({ x: -3.05, z: -8.62, heading: Math.PI, speed: 0.28 });
     window.__ferry.setThrottle(1);
     window.__ferry.stepFrames(200, 1 / 60);
   });
@@ -187,7 +193,7 @@ for (const t of TARGETS) {
 
   await page.evaluate(() => {
     window.__ferry.start("night");
-    window.__ferry.setBoat({ x: -8.6, z: 0.6, heading: 2.95, speed: 0.9 });
+    window.__ferry.clearBarges();
     window.__ferry.setThrottle(2);
     window.__ferry.stepFrames(150, 1 / 60);
   });
@@ -195,8 +201,51 @@ for (const t of TARGETS) {
   const nightState = await page.evaluate(() => window.__ferry.getState());
   await shot(page, `${OUT}/star-ferry-captain-3d-${t.name}-night.png`);
 
-  // route switching
+  // --- v2 gameplay live checks: dual berth (occupied) on Wan Chai, gate + courtesy bonuses, shuttle legs
+  const v2 = await page.evaluate(() => {
+    const api = window.__ferry;
+    const w = api.start("wanchai");
+    const wcRadar = api.radarData();
+    // gates on the central route: fly through gate 1
+    api.start("central");
+    api.clearBarges();
+    const g = api.getState().gates[0];
+    api.setBoat({ x: g.x, z: g.z, heading: Math.PI, speed: 0 });
+    api.setThrottle(1);
+    api.stepFrames(2, 1 / 60);
+    const afterGate = api.getState();
+    // horn yield on the barge
+    const b = api.radarData().barges[0];
+    api.setBoat({ x: Math.max(-11, Math.min(11, b.x + 1)), z: b.z + 3.2, heading: Math.PI, speed: 0 });
+    api.setThrottle(1);
+    const hornRes = api.horn();
+    const afterHorn = api.getState();
+    // gust warning + wind gust on the night gale route
+    api.start("night");
+    api.clearBarges();
+    api.setBoat({ x: -10.5, z: 11, heading: Math.PI / 2, speed: 0 });
+    api.setThrottle(1);
+    api.advance(7.0);
+    const warn = api.getState();
+    api.advance(3.0);
+    const gust = api.getState();
+    api.advance(8.6);
+    const policeState = api.getState();
+    // shuttle: 2 legs + rank
+    const sh = api.start("shuttle");
+    return {
+      wanchai: { occupiedBerth: w.occupiedBerth, targetBerthX: w.targetBerthX, occupied3d: w.pools.occupied, radarOccupied: wcRadar.occupied, berths: wcRadar.berths.length },
+      gate: { collected: afterGate.gatesCollected, bonus: afterGate.gateBonus, combo: afterGate.combo },
+      horn: { ok: hornRes.ok, courtesy: afterHorn.courtesyBonus, yieldFlash: afterHorn.yieldFlash },
+      gust: { warnAlert: warn.alert, gustT: Number(gust.gustT.toFixed(2)), gustKnots: gust.gustKnots, gustWind: gust.gustWind !== null, alert: gust.alert, policeActive: Boolean(policeState.police?.active) },
+      shuttle: { legs: sh.legs, leg: sh.leg, occupiedBerth: sh.occupiedBerth, targetBerthX: sh.targetBerthX, gates: sh.gates.length },
+      render: { reflection: nightState.diagnostics.reflection, post: nightState.diagnostics.post, passes: nightState.diagnostics.passes, bloom: nightState.diagnostics.bloom, reflectionCalls: nightState.diagnostics.reflectionCalls, mistLayers: nightState.pools.mistLayers, rainActive: nightState.pools.rainActive, tri: nightState.diagnostics.triangles },
+    };
+  });
+  // back to a clean central run for the remaining check below
   await page.evaluate(() => window.__ferry.start("central"));
+
+  // route switching
   const routeBtn = page.getByTestId("route-button");
   if (t.mobile) await routeBtn.tap();
   else await routeBtn.click();
@@ -221,6 +270,8 @@ for (const t of TARGETS) {
     result: { visible: resultVisible, grade: resultState.result?.grade ?? null, stars: resultState.result?.stars ?? 0, score: resultState.result?.score ?? 0 },
     night: Number(nightState.night.toFixed(2)),
     cycledRoute: cycled.routeId,
+    titleV2,
+    v2,
     diagnostics: nightState.diagnostics,
     pools: nightState.pools,
     badResponses,
@@ -255,7 +306,30 @@ const failed =
       r.result.grade !== "perfect" ||
       r.result.stars !== 3 ||
       r.night < 0.8 ||
-      r.cycledRoute !== "wanchai",
+      r.cycledRoute !== "wanchai" ||
+      r.titleV2.routeCards !== 4 ||
+      !r.titleV2.shuttleCard ||
+      !r.titleV2.rankCard ||
+      r.v2.wanchai.occupiedBerth !== 0 ||
+      Math.abs(r.v2.wanchai.targetBerthX - 3.05) > 0.01 ||
+      !r.v2.wanchai.occupied3d ||
+      r.v2.wanchai.berths !== 2 ||
+      r.v2.gate.collected < 1 ||
+      r.v2.gate.bonus < 250 ||
+      r.v2.horn.courtesy !== 300 ||
+      r.v2.gust.warnAlert !== "gust" ||
+      r.v2.gust.gustT <= 0 ||
+      !r.v2.gust.gustWind ||
+      r.v2.gust.policeActive !== true ||
+      r.v2.shuttle.legs !== 2 ||
+      r.v2.shuttle.occupiedBerth !== 0 ||
+      r.v2.shuttle.gates !== 2 ||
+      !r.v2.render.reflection ||
+      !r.v2.render.post ||
+      r.v2.render.passes !== 4 ||
+      r.v2.render.reflectionCalls < 20 ||
+      r.v2.render.mistLayers !== 8 ||
+      r.v2.render.rainActive < 1,
   );
 if (failed) {
   console.error("LIVE VERIFICATION FAILED");

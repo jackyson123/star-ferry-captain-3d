@@ -1,4 +1,4 @@
-import { DOCK_POINTS, DOCK_THRESHOLDS } from "@/lib/game/constants";
+import { CAPTAIN_RANKS, COMBO_MULTIPLIERS, DOCK_POINTS, DOCK_THRESHOLDS, GATE_POINTS } from "@/lib/game/constants";
 import type { DockInput, DockResult, Grade } from "@/lib/game/types";
 
 function clamp01(v: number): number {
@@ -54,10 +54,101 @@ export function gradeDocking(input: DockInput): DockResult {
     base,
     timeBonus,
     precisionBonus,
+    bonus: 0,
+    courtesyBonus: 0,
+    gateBonus: 0,
+    gatesHit: 0,
+    bestCombo: 0,
     speed,
     angleDeg: Math.round(angleDeg * 10) / 10,
     offset: Math.round(offset * 100) / 100,
     timeLeft: Math.max(0, Math.round(input.timeLeft * 10) / 10),
+  };
+}
+
+/** Combo multiplier for the n-th consecutive channel gate (1-based chain length). */
+export function comboMultiplier(chain: number): number {
+  if (chain <= 0) return 0;
+  return COMBO_MULTIPLIERS[Math.min(COMBO_MULTIPLIERS.length - 1, chain - 1)];
+}
+
+/** Points awarded for the n-th consecutive channel gate. */
+export function gatePoints(chain: number): number {
+  return Math.round(GATE_POINTS * comboMultiplier(chain));
+}
+
+/** Add the run's courtesy + gate bonuses into a graded docking result. */
+export function attachBonus(
+  res: DockResult,
+  bonus: { courtesyBonus: number; gateBonus: number; gatesHit: number; bestCombo: number },
+): DockResult {
+  const total = bonus.courtesyBonus + bonus.gateBonus;
+  return {
+    ...res,
+    bonus: total,
+    courtesyBonus: bonus.courtesyBonus,
+    gateBonus: bonus.gateBonus,
+    gatesHit: bonus.gatesHit,
+    bestCombo: bonus.bestCombo,
+    score: res.score + total,
+  };
+}
+
+/** Merge the per-leg results of a multi-pier shuttle run into one combined score card. */
+export function combineLegResults(legs: DockResult[]): DockResult {
+  const last = legs[legs.length - 1];
+  const sum = (pick: (r: DockResult) => number) => legs.reduce((a, r) => a + pick(r), 0);
+  const stars = Math.min(...legs.map((r) => r.stars));
+  const grade: Grade = stars === 3 ? "perfect" : stars === 2 ? "gentle" : stars === 1 ? "hard" : "crash";
+  return {
+    ...last,
+    grade,
+    stars,
+    score: sum((r) => r.score),
+    base: sum((r) => r.base),
+    timeBonus: sum((r) => r.timeBonus),
+    precisionBonus: sum((r) => r.precisionBonus),
+    bonus: sum((r) => r.bonus),
+    courtesyBonus: sum((r) => r.courtesyBonus),
+    gateBonus: sum((r) => r.gateBonus),
+    gatesHit: sum((r) => r.gatesHit),
+    bestCombo: Math.max(...legs.map((r) => r.bestCombo)),
+    legs: legs.map((r) => ({ ...r })),
+  };
+}
+
+export interface CaptainRankInfo {
+  index: number;
+  id: string;
+  name: string;
+  nameEn: string;
+  icon: string;
+  minStars: number;
+  nextStars: number | null;
+  nextName: string | null;
+  progress: number;
+}
+
+/** Captain rank for a total star count across all routes (max 12). */
+export function captainRank(totalStars: number): CaptainRankInfo {
+  const stars = Math.max(0, Math.floor(Number.isFinite(totalStars) ? totalStars : 0));
+  let index = 0;
+  for (let i = 0; i < CAPTAIN_RANKS.length; i += 1) {
+    if (stars >= CAPTAIN_RANKS[i].minStars) index = i;
+  }
+  const cur = CAPTAIN_RANKS[index];
+  const next = CAPTAIN_RANKS[index + 1] ?? null;
+  const progress = next ? clamp01((stars - cur.minStars) / (next.minStars - cur.minStars)) : 1;
+  return {
+    index,
+    id: cur.id,
+    name: cur.name,
+    nameEn: cur.nameEn,
+    icon: cur.icon,
+    minStars: cur.minStars,
+    nextStars: next ? next.minStars : null,
+    nextName: next ? next.name : null,
+    progress,
   };
 }
 

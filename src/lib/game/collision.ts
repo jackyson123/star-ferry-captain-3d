@@ -1,16 +1,21 @@
 import {
   BASIN,
+  BERTH_CENTRES,
+  BERTH_GAP,
   BERTH_HALF_WIDTH,
+  BERTH_OUTER,
   BOAT_HALF_BEAM,
   BOW_LEN,
   HULL_OFFSETS,
+  OCCUPIED_FERRY_LEN,
+  OCCUPIED_FERRY_WID,
   PIER_FRONT_Z,
   PIER_HALF_WIDTH,
   SLOT_BACK_Z,
   STERN_LEN,
 } from "@/lib/game/constants";
 import { forwardOf } from "@/lib/game/physics";
-import type { Vec2 } from "@/lib/game/types";
+import type { BerthIndex, Vec2 } from "@/lib/game/types";
 
 export interface Pose {
   x: number;
@@ -30,27 +35,41 @@ export const BUOY_RADIUS = 0.42;
 /** Collision radius of the hull circles testing the pier walls (a touch forgiving). */
 export const WALL_HULL_RADIUS = BOAT_HALF_BEAM * 0.94;
 
-/** The north shore wall left of the berth slot: quay (|x| > 6.4) + pier building (2.75…6.4). */
+/** The north shore wall left of 1號泊位: quay + pier building (|x| ≥ BERTH_OUTER). */
 export const WALL_LEFT: Rect = {
   minX: -PIER_HALF_WIDTH,
-  maxX: -BERTH_HALF_WIDTH,
+  maxX: -BERTH_OUTER,
   minZ: -20,
   maxZ: PIER_FRONT_Z,
 };
-/** The north shore wall right of the berth slot. */
+/** The north shore wall right of 2號泊位. */
 export const WALL_RIGHT: Rect = {
-  minX: BERTH_HALF_WIDTH,
+  minX: BERTH_OUTER,
   maxX: PIER_HALF_WIDTH,
   minZ: -20,
   maxZ: PIER_FRONT_Z,
 };
-/** Back wall of the berth recess. */
-export const SLOT_BACK: Rect = {
-  minX: -BERTH_HALF_WIDTH,
-  maxX: BERTH_HALF_WIDTH,
+/** The central pontoon between 1號泊位 and 2號泊位. */
+export const DIVIDER: Rect = {
+  minX: -BERTH_GAP / 2,
+  maxX: BERTH_GAP / 2,
+  minZ: -20,
+  maxZ: PIER_FRONT_Z,
+};
+/** Back walls of both berth recesses. */
+export const SLOT_BACKS: Rect[] = BERTH_CENTRES.map((c) => ({
+  minX: c - BERTH_HALF_WIDTH,
+  maxX: c + BERTH_HALF_WIDTH,
   minZ: -20,
   maxZ: SLOT_BACK_Z,
-};
+}));
+/** Box occupied by a Star Ferry docked (nose-first) at each berth. */
+export const OCCUPIED_RECTS: Rect[] = BERTH_CENTRES.map((c) => ({
+  minX: c - OCCUPIED_FERRY_WID / 2,
+  maxX: c + OCCUPIED_FERRY_WID / 2,
+  minZ: PIER_FRONT_Z - 0.06,
+  maxZ: PIER_FRONT_Z + OCCUPIED_FERRY_LEN,
+}));
 
 /** Circle centre points along the hull centreline. */
 export function hullCircles(pose: Pose): Vec2[] {
@@ -92,14 +111,34 @@ function hullHitsRect(pose: Pose, rect: Rect, radius: number): boolean {
   return false;
 }
 
-/** True when the hull touches the pier building or the promenade wall (outside the berth slot). */
-export function wallHit(pose: Pose): boolean {
-  return hullHitsRect(pose, WALL_LEFT, WALL_HULL_RADIUS) || hullHitsRect(pose, WALL_RIGHT, WALL_HULL_RADIUS);
+/** Which berth slot a bow x falls into (0 = 1號泊位, 1 = 2號泊位, -1 = not over a berth). */
+export function berthSlotAt(bowX: number): BerthIndex | -1 {
+  for (let i = 0; i < BERTH_CENTRES.length; i += 1) {
+    if (Math.abs(bowX - BERTH_CENTRES[i]) <= BERTH_HALF_WIDTH) return i as BerthIndex;
+  }
+  return -1;
 }
 
-/** True when the hull has pushed past the recessed back wall inside the berth slot. */
+/** True when the hull touches the pier building, the promenade wall or the centre pontoon. */
+export function wallHit(pose: Pose): boolean {
+  return (
+    hullHitsRect(pose, WALL_LEFT, WALL_HULL_RADIUS) ||
+    hullHitsRect(pose, WALL_RIGHT, WALL_HULL_RADIUS) ||
+    hullHitsRect(pose, DIVIDER, WALL_HULL_RADIUS)
+  );
+}
+
+/** True when the hull has pushed past the recessed back wall inside a berth slot. */
 export function slotBackHit(pose: Pose): boolean {
-  return hullHitsRect(pose, SLOT_BACK, WALL_HULL_RADIUS * 0.92);
+  for (const rect of SLOT_BACKS) {
+    if (hullHitsRect(pose, rect, WALL_HULL_RADIUS * 0.92)) return true;
+  }
+  return false;
+}
+
+/** True when the hull touches the Star Ferry already docked at the given berth. */
+export function hitsOccupiedFerry(pose: Pose, berth: BerthIndex): boolean {
+  return hullHitsRect(pose, OCCUPIED_RECTS[berth], BOAT_HALF_BEAM);
 }
 
 /** True when a buoy touches the hull (distance from the buoy to the centreline segment). */

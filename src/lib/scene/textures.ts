@@ -696,3 +696,153 @@ export function ferryNameTexture(): THREE.Texture {
     return finish(c);
   });
 }
+
+/* ------------------------------------------------------------------ v2 visual textures */
+
+/** Soft tileable sea-mist / cloud band (white, alpha falloff) for the volumetric fog planes. */
+export function mistTexture(): THREE.Texture {
+  return cached("mist", () => {
+    const W = 512;
+    const H = 256;
+    const { c, ctx } = canvas(W, H);
+    const img = ctx.createImageData(W, H);
+    const r = mulberry(5150);
+    for (let y = 0; y < H; y += 1) {
+      const v = y / H;
+      // soft band: strongest low in the plane, fading out at the top and bottom edges
+      const band = Math.pow(Math.sin(Math.min(1, Math.max(0, v)) * Math.PI), 1.3);
+      for (let x = 0; x < W; x += 1) {
+        const u = x / W;
+        const n1 = Math.sin(u * Math.PI * 2 + Math.sin(v * 6.0) * 0.8) * 0.5 + 0.5;
+        const n2 = Math.sin(u * Math.PI * 6 - v * 4.0) * 0.5 + 0.5;
+        const n3 = Math.sin((u + v) * Math.PI * 10) * 0.5 + 0.5;
+        let a = band * (0.42 + n1 * 0.3 + n2 * 0.16 + n3 * 0.08);
+        if (r() < 0.02) a *= 0.94;
+        const i = (y * W + x) * 4;
+        img.data[i] = 255;
+        img.data[i + 1] = 255;
+        img.data[i + 2] = 255;
+        img.data[i + 3] = Math.round(Math.max(0, Math.min(1, a)) * 255);
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.ClampToEdgeWrapping;
+    t.needsUpdate = true;
+    return t;
+  });
+}
+
+/** Vertical god-ray / light-shaft gradient (bright at the top, fading down into mist). */
+export function godRayTexture(): THREE.Texture {
+  return cached("godray", () => {
+    const W = 128;
+    const H = 256;
+    const { c, ctx } = canvas(W, H);
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "rgba(255,255,255,0.95)");
+    g.addColorStop(0.45, "rgba(255,255,255,0.42)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    // taper the sides
+    const side = ctx.createLinearGradient(0, 0, W, 0);
+    side.addColorStop(0, "rgba(0,0,0,1)");
+    side.addColorStop(0.28, "rgba(0,0,0,0)");
+    side.addColorStop(0.72, "rgba(0,0,0,0)");
+    side.addColorStop(1, "rgba(0,0,0,1)");
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.fillStyle = side;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = "source-over";
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    return t;
+  });
+}
+
+/** Round berth badge floating over each slot: "1號泊位" / "2號泊位". */
+export function berthMarkerTexture(n: 1 | 2): THREE.Texture {
+  return cached(`berth-marker:${n}`, () => {
+    const S = 256;
+    const { c, ctx } = canvas(S, S);
+    ctx.clearRect(0, 0, S, S);
+    ctx.beginPath();
+    ctx.arc(S / 2, S / 2, 104, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(8, 28, 44, 0.86)";
+    ctx.fill();
+    ctx.lineWidth = 16;
+    ctx.strokeStyle = "#ffe7a8";
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `900 130px ${NUM_STACK}`;
+    ctx.fillText(String(n), S / 2, S / 2 - 14);
+    ctx.font = `700 30px ${CJK_STACK}`;
+    ctx.fillStyle = "#ffe7a8";
+    ctx.fillText("號泊位", S / 2, S / 2 + 62);
+    return finish(c);
+  });
+}
+
+/** Neon sign board with glowing tube text (for the pier & skyline). */
+export function neonSignTexture(text: string, color: string, sub: string, seed: number): THREE.Texture {
+  return cached(`neon:${text}:${color}:${sub}:${seed}`, () => {
+    const W = 512;
+    const H = 160;
+    const { c, ctx } = canvas(W, H);
+    ctx.clearRect(0, 0, W, H);
+    roundRect(ctx, 8, 8, W - 16, H - 16, 26);
+    ctx.fillStyle = "rgba(6, 10, 28, 0.9)";
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 22;
+    ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `900 76px ${CJK_STACK}`;
+    ctx.fillStyle = "#ffffff";
+    ctx.shadowBlur = 30;
+    ctx.fillText(text, W / 2, sub ? H / 2 - 18 : H / 2);
+    ctx.fillStyle = color;
+    ctx.shadowBlur = 24;
+    ctx.fillText(text, W / 2, sub ? H / 2 - 18 : H / 2);
+    if (sub) {
+      ctx.font = `700 26px ${NUM_STACK}`;
+      ctx.fillStyle = "#fff6d8";
+      ctx.shadowBlur = 14;
+      ctx.fillText(sub, W / 2, H / 2 + 44);
+    }
+    ctx.shadowBlur = 0;
+    return finish(c);
+  });
+}
+
+/** Marine-police launch livery: white hull band with blue/red chequer stripe. */
+export function policeLiveryTexture(): THREE.Texture {
+  return cached("police-livery", () => {
+    const W = 256;
+    const H = 64;
+    const { c, ctx } = canvas(W, H);
+    ctx.fillStyle = "#f4f6fa";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#1a4fb8";
+    ctx.fillRect(0, H * 0.5, W, H * 0.5);
+    for (let i = 0; i < 10; i += 1) {
+      ctx.fillStyle = i % 2 === 0 ? "#e63946" : "#fff2c8";
+      ctx.fillRect(i * (W / 10), H * 0.62, W / 10, H * 0.18);
+    }
+    ctx.fillStyle = "#123a8a";
+    ctx.font = `900 26px ${NUM_STACK}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("POLICE 水警", W / 2, H * 0.3);
+    return finish(c);
+  });
+}

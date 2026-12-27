@@ -297,6 +297,92 @@ export class GameAudio {
     }
   }
 
+  /** Friendly two-toot reply from a vessel that yields to our horn. */
+  courtesy(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    const t0 = ctx.currentTime;
+    for (const [start, dur, freq] of [
+      [0, 0.14, 247],
+      [0.2, 0.24, 294],
+    ] as Array<[number, number, number]>) {
+      const osc = ctx.createOscillator();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(freq, t0 + start);
+      osc.frequency.linearRampToValueAtTime(freq * 0.97, t0 + start + dur);
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 1100;
+      const g = ctx.createGain();
+      this.env(g, t0 + start, 0.2, 0.02, dur * 0.6, dur * 0.5);
+      osc.connect(lp).connect(g).connect(this.master);
+      osc.start(t0 + start);
+      osc.stop(t0 + start + dur + 0.2);
+    }
+  }
+
+  /** Bright chime when flying through a harbour channel gate (pitch climbs with the combo). */
+  gate(combo: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    const t0 = ctx.currentTime;
+    const base = 523.25 * Math.pow(1.1225, Math.min(8, Math.max(0, combo - 1)));
+    [1, 1.5].forEach((mul, i) => {
+      const osc = ctx.createOscillator();
+      osc.type = i === 0 ? "triangle" : "sine";
+      osc.frequency.setValueAtTime(base * mul, t0 + i * 0.05);
+      osc.frequency.exponentialRampToValueAtTime(base * mul * 1.04, t0 + i * 0.05 + 0.12);
+      const g = ctx.createGain();
+      this.env(g, t0 + i * 0.05, i === 0 ? 0.2 : 0.11, 0.006, 0.04, 0.3);
+      osc.connect(g).connect(this.master!);
+      osc.start(t0 + i * 0.05);
+      osc.stop(t0 + i * 0.05 + 0.4);
+    });
+  }
+
+  /** Sudden wind gust: a rising whoosh of filtered noise. */
+  gust(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master || !this.noiseBuffer) return;
+    const t0 = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.Q.value = 0.9;
+    bp.frequency.setValueAtTime(320, t0);
+    bp.frequency.exponentialRampToValueAtTime(1400, t0 + 0.5);
+    bp.frequency.exponentialRampToValueAtTime(520, t0 + 1.6);
+    const g = ctx.createGain();
+    this.env(g, t0, 0.26, 0.25, 0.5, 0.9);
+    src.connect(bp).connect(g).connect(this.master);
+    src.start(t0, Math.random());
+    src.stop(t0 + 1.8);
+  }
+
+  /** Marine police launch siren: quick high-low two-tone blip. */
+  siren(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    const t0 = ctx.currentTime;
+    for (let i = 0; i < 4; i += 1) {
+      const osc = ctx.createOscillator();
+      osc.type = "square";
+      osc.frequency.setValueAtTime(i % 2 === 0 ? 740 : 980, t0 + i * 0.16);
+      const g = ctx.createGain();
+      this.env(g, t0 + i * 0.16, 0.085, 0.008, 0.09, 0.04);
+      osc.connect(g).connect(this.master);
+      osc.start(t0 + i * 0.16);
+      osc.stop(t0 + i * 0.16 + 0.17);
+    }
+  }
+
+  /** Short fanfare when the first shuttle leg is docked. */
+  legFanfare(): void {
+    this.chime(2);
+  }
+
   dispose(): void {
     try {
       this.engineOscA?.stop();

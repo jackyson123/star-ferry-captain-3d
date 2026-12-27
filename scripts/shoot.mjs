@@ -94,7 +94,7 @@ for (const t of TARGETS) {
   await page.evaluate(() => {
     window.__ferry.start("central");
     window.__ferry.clearBarges();
-    window.__ferry.setBoat({ x: 0.1, z: -4.8, heading: Math.PI, speed: 0.45 });
+    window.__ferry.setBoat({ x: -3.05, z: -4.8, heading: Math.PI, speed: 0.45 });
     window.__ferry.setThrottle(1);
   });
   await page.evaluate(() => window.__ferry.stepFrames(10, 1 / 60));
@@ -105,17 +105,39 @@ for (const t of TARGETS) {
   await page.evaluate(() => {
     window.__ferry.start("central");
     window.__ferry.clearBarges();
-    window.__ferry.setBoat({ x: 0, z: -8.62, heading: Math.PI, speed: 0.28 });
+    window.__ferry.setBoat({ x: -3.05, z: -8.62, heading: Math.PI, speed: 0.28 });
     window.__ferry.setThrottle(1);
     window.__ferry.stepFrames(200, 1 / 60);
   });
   await page.waitForTimeout(500);
   await shot(page, `${OUT}/${t.name}-result.png`);
 
+  // --- wanchai: one berth occupied by another docked Star Ferry, open berth glows green
+  await page.evaluate(() => {
+    window.__ferry.start("wanchai");
+    window.__ferry.clearBarges();
+    window.__ferry.setBoat({ x: 3.05, z: -4.2, heading: Math.PI, speed: 0.6 });
+    window.__ferry.setThrottle(2);
+  });
+  await page.evaluate(() => window.__ferry.stepFrames(10, 1 / 60));
+  await page.waitForTimeout(300);
+  await shot(page, `${OUT}/${t.name}-berths.png`);
+
+  // --- shuttle challenge: leg 1 complete card (2-leg streak)
+  await page.evaluate(() => {
+    window.__ferry.start("shuttle");
+    window.__ferry.clearBarges();
+    window.__ferry.setBoat({ x: 3.05, z: -8.62, heading: Math.PI, speed: 0.28 });
+    window.__ferry.setThrottle(1);
+    window.__ferry.stepFrames(200, 1 / 60);
+  });
+  await page.waitForTimeout(450);
+  await shot(page, `${OUT}/${t.name}-shuttle.png`);
+
   // --- night gale route
   await page.evaluate(() => {
     window.__ferry.start("night");
-    window.__ferry.setBoat({ x: -8.6, z: 0.6, heading: 2.95, speed: 0.9 });
+    window.__ferry.clearBarges();
     window.__ferry.setThrottle(2);
   });
   await page.evaluate(() => window.__ferry.stepFrames(150, 1 / 60));

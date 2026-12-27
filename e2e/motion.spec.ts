@@ -55,21 +55,22 @@ test.describe("rendering and motion", () => {
     expect((await state(page)).zoneColor).toBe("#ffcf4a"); // far away → gold
     await page.evaluate(() => {
       window.__ferry!.clearBarges();
-      window.__ferry!.setBoat({ x: 0, z: -5.2, heading: Math.PI, speed: 0.4 });
+      window.__ferry!.setBoat({ x: -3.05, z: -5.2, heading: Math.PI, speed: 0.4 });
       window.__ferry!.setThrottle(1);
     });
     expect((await state(page)).zoneColor).toBe("#46ff8e"); // lined up + slow → green
     await expect(page.getByTestId("approach-hint")).toHaveAttribute("data-status", "ok");
 
-    await page.evaluate(() => window.__ferry!.setBoat({ x: 0, z: -5.2, heading: Math.PI, speed: 1.6 }));
+    await page.evaluate(() => window.__ferry!.setBoat({ x: -3.05, z: -5.2, heading: Math.PI, speed: 1.6 }));
     expect((await state(page)).zoneColor).toBe("#ff7a3a"); // too fast → orange
     await expect(page.getByTestId("approach-hint")).toHaveAttribute("data-status", "fast");
 
-    await page.evaluate(() => window.__ferry!.setBoat({ x: 0, z: -5.2, heading: Math.PI + 0.6, speed: 0.3 }));
+    await page.evaluate(() => window.__ferry!.setBoat({ x: -3.05, z: -5.2, heading: Math.PI + 0.6, speed: 0.3 }));
     expect((await state(page)).zoneColor).toBe("#ffa63a"); // crooked → amber
     await expect(page.getByTestId("approach-hint")).toHaveAttribute("data-status", "angle");
 
-    await page.evaluate(() => window.__ferry!.setBoat({ x: 3.8, z: -5.2, heading: Math.PI, speed: 0.3 }));
+    // over the central pontoon between the two berths → off the berth centre line → red
+    await page.evaluate(() => window.__ferry!.setBoat({ x: 0, z: -5.2, heading: Math.PI, speed: 0.3 }));
     expect((await state(page)).zoneColor).toBe("#ff5a4a"); // off the centre line → red
     await expect(page.getByTestId("approach-hint")).toHaveAttribute("data-status", "offset");
     expect(errors).toEqual([]);
@@ -82,14 +83,14 @@ test.describe("rendering and motion", () => {
     await page.evaluate(() => window.__ferry!.clearBarges());
     await expect(page.getByTestId("radar")).toHaveAttribute("data-barges", "0");
     await page.evaluate(() => window.__ferry!.setBoat({ x: 0, z: 2, heading: Math.PI, speed: 0.6 }));
-    await page.waitForTimeout(250);
-    const h0 = Number(await page.getByTestId("radar").getAttribute("data-heading"));
-    expect(h0).toBeCloseTo(Math.PI, 1);
+    await expect
+      .poll(async () => Number(await page.getByTestId("radar").getAttribute("data-heading")), { timeout: 15000 })
+      .toBeCloseTo(Math.PI, 1);
     await page.evaluate(() => {
       window.__ferry!.setBoat({ x: 0, z: 2, heading: 1.2, speed: 0.6 });
     });
     await expect
-      .poll(async () => Number(await page.getByTestId("radar").getAttribute("data-heading")), { timeout: 5000 })
+      .poll(async () => Number(await page.getByTestId("radar").getAttribute("data-heading")), { timeout: 15000 })
       .toBeCloseTo(1.2, 1);
     await expect(page.getByTestId("radar")).toHaveAttribute("data-buoys", "3");
     expect(errors).toEqual([]);

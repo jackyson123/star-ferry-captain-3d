@@ -11,9 +11,10 @@ import {
 } from "@/components/icons";
 import { Radar, type RadarData } from "@/components/Radar";
 import { WheelControls } from "@/components/WheelControls";
+import { CAPTAIN_RANKS } from "@/lib/game/constants";
 import type { Strings } from "@/lib/game/i18n";
 import { ROUTES } from "@/lib/game/routes";
-import { formatClock, formatScore } from "@/lib/game/scoring";
+import { comboMultiplier, formatClock, formatScore, windArrowDeg } from "@/lib/game/scoring";
 import type { HudSnapshot, Lang } from "@/lib/game/types";
 
 export interface ToastItem {
@@ -68,6 +69,12 @@ export function Hud({
   const routeLabel = lang === "tc" ? route.name : route.nameEn;
   const speedKts = Math.round(Math.abs(hud.speed) * 10);
   const showApproach = hud.phase === "playing";
+  const tc = lang === "tc";
+  const gusting = hud.gustT > 0 && hud.gustWind !== null;
+  const arrowDeg = gusting && hud.gustWind ? windArrowDeg(hud.gustWind.x, hud.gustWind.z) : hud.windAngle;
+  const totalGates = hud.gates.length;
+  const rank = CAPTAIN_RANKS[Math.max(0, Math.min(CAPTAIN_RANKS.length - 1, hud.rankIndex))];
+  const comboMult = hud.combo > 0 ? comboMultiplier(hud.combo) : 0;
 
   return (
     <div className="hud" data-testid="hud">
@@ -122,6 +129,11 @@ export function Hud({
       <section className="route-panel" data-testid="route-panel">
         <div className="route-name" data-testid="route-name">
           {routeLabel}
+          {hud.legs > 1 && (
+            <span className="leg-chip" data-testid="leg-chip" data-leg={hud.leg + 1}>
+              {tc ? (hud.leg === 0 ? "第 1 程" : "第 2 程") : `LEG ${hud.leg + 1}`}
+            </span>
+          )}
         </div>
         <div className="progress-row">
           <div className="progress-track" data-testid="route-progress" data-progress={hud.progress.toFixed(3)}>
@@ -141,14 +153,44 @@ export function Hud({
           <span className="speed-chip" data-testid="speed-value">
             {speedKts} {s.unitKts}
           </span>
-          <span className="wind-chip" data-testid="wind" data-knots={hud.knots}>
+          <span className={`wind-chip${gusting ? " gust" : ""}`} data-testid="wind" data-knots={hud.knots} data-gust={gusting ? "true" : "false"}>
             <span>
-              {s.windPrefix} {hud.knots} {s.knotsUnit}
+              {s.windPrefix} {hud.knots}
+              {gusting ? ` (+${hud.gustKnots})` : ""} {s.knotsUnit}
             </span>
-            <i style={{ transform: `rotate(${hud.windAngle.toFixed(1)}deg)` }} aria-hidden="true">
+            <i style={{ transform: `rotate(${arrowDeg.toFixed(1)}deg)` }} aria-hidden="true">
               ↑
             </i>
           </span>
+          {totalGates > 0 && (
+            <span className="gate-chip" data-testid="gate-chip" data-collected={hud.gatesCollected} data-total={totalGates}>
+              ⭕ {s.gatesLabel} {hud.gatesCollected}/{totalGates}
+            </span>
+          )}
+          {hud.combo > 0 && (
+            <span className="combo-chip" data-testid="combo-chip" data-combo={hud.combo} data-mult={comboMult}>
+              ×{comboMult} {s.comboLabel} {hud.combo}
+            </span>
+          )}
+          {hud.bonusScore > 0 && (
+            <span className="bonus-chip" data-testid="bonus-chip" data-bonus={hud.bonusScore}>
+              ★ {s.bonusLabel} +{formatScore(hud.bonusScore)}
+            </span>
+          )}
+        </div>
+        <div className="berth-row" data-testid="berth-row">
+          {hud.berths.map((b) => (
+            <span
+              key={b.index}
+              className={`berth-chip${b.occupied ? " occupied" : ""}${b.target ? " target" : ""}`}
+              data-testid={`berth-chip-${b.index}`}
+              data-occupied={b.occupied ? "true" : "false"}
+              data-target={b.target ? "true" : "false"}
+            >
+              <b>{b.index === 0 ? s.berth1 : s.berth2}</b>
+              <em>{b.occupied ? s.berthOccupied : b.target ? s.berthTarget : s.berthOpen}</em>
+            </span>
+          ))}
         </div>
       </section>
 
@@ -163,12 +205,21 @@ export function Hud({
             <StarIcon key={i} filled={i < hud.bestStars} size={21} />
           ))}
         </div>
+        <span className="rank-badge" data-testid="rank-badge" data-rank={hud.rankIndex} data-stars={hud.totalStars}>
+          <i aria-hidden="true">{rank.icon}</i>
+          {tc ? rank.name : rank.nameEn}
+        </span>
       </section>
 
       {/* ------------------------------------------------ centre hints */}
       {showApproach && (
         <div className={`approach-hint tone-${hud.approach}`} data-testid="approach-hint" data-status={hud.approach}>
           {s.approach[hud.approach]}
+        </div>
+      )}
+      {hud.alert && (
+        <div className={`alert-banner tone-${hud.alert}`} data-testid="alert-banner" data-alert={hud.alert} role="alert">
+          {s.alert[hud.alert]}
         </div>
       )}
       {hud.horn > 0 && (

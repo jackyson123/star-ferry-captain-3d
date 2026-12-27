@@ -1,12 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { BERTH_HALF_WIDTH, BOW_LEN, PIER_FRONT_Z, SLOT_BACK_Z } from "@/lib/game/constants";
+import {
+  BERTH_CENTRES,
+  BERTH_GAP,
+  BERTH_HALF_WIDTH,
+  BERTH_OUTER,
+  BOW_LEN,
+  OCCUPIED_FERRY_LEN,
+  PIER_FRONT_Z,
+  SLOT_BACK_Z,
+} from "@/lib/game/constants";
 import {
   BUOY_RADIUS,
+  DIVIDER,
+  OCCUPIED_RECTS,
+  berthSlotAt,
   bowTip,
   circleRectOverlap,
   clampToBasin,
   hitsBarge,
   hitsBuoy,
+  hitsOccupiedFerry,
   hullCircles,
   pointSegmentDistance,
   slotBackHit,
@@ -14,12 +27,14 @@ import {
   type Pose,
 } from "@/lib/game/collision";
 
-const NORTH: Pose = { x: 0, z: 0, heading: Math.PI };
+const B1 = BERTH_CENTRES[0];
+const B2 = BERTH_CENTRES[1];
+const NORTH: Pose = { x: B1, z: 0, heading: Math.PI };
 
 describe("geometry helpers", () => {
   it("bow tip sits BOW_LEN ahead along the heading", () => {
     const b = bowTip(NORTH);
-    expect(b.x).toBeCloseTo(0, 10);
+    expect(b.x).toBeCloseTo(B1, 10);
     expect(b.z).toBeCloseTo(-BOW_LEN, 10);
     const e = bowTip({ x: 0, z: 0, heading: Math.PI / 2 });
     expect(e.x).toBeCloseTo(BOW_LEN, 10);
@@ -51,18 +66,45 @@ describe("geometry helpers", () => {
     expect(circleRectOverlap(-0.2, -0.2, 0.5, rect)).toBe(true);
     expect(circleRectOverlap(3, 3, 0.5, rect)).toBe(false);
   });
+
+  it("places the two berths side by side around the centre pontoon", () => {
+    expect(B1).toBeCloseTo(-(BERTH_GAP / 2 + BERTH_HALF_WIDTH), 10);
+    expect(B2).toBeCloseTo(BERTH_GAP / 2 + BERTH_HALF_WIDTH, 10);
+    expect(B2 - B1).toBeGreaterThan(BERTH_HALF_WIDTH * 1.9);
+    expect(BERTH_OUTER).toBeCloseTo(BERTH_GAP / 2 + BERTH_HALF_WIDTH * 2, 10);
+    expect(DIVIDER.minX).toBeCloseTo(-BERTH_GAP / 2, 10);
+    expect(DIVIDER.maxX).toBeCloseTo(BERTH_GAP / 2, 10);
+    expect(OCCUPIED_RECTS).toHaveLength(2);
+  });
+
+  it("berthSlotAt maps a bow x onto berth 0 / berth 1 / none", () => {
+    expect(berthSlotAt(B1)).toBe(0);
+    expect(berthSlotAt(B1 + BERTH_HALF_WIDTH - 0.01)).toBe(0);
+    expect(berthSlotAt(B2)).toBe(1);
+    expect(berthSlotAt(B2 - BERTH_HALF_WIDTH + 0.01)).toBe(1);
+    expect(berthSlotAt(0)).toBe(-1);
+    expect(berthSlotAt(BERTH_OUTER + 1)).toBe(-1);
+    expect(berthSlotAt(-BERTH_OUTER - 1)).toBe(-1);
+  });
 });
 
 describe("pier and promenade walls", () => {
-  it("a ferry centred in the berth slot does not touch a wall", () => {
-    expect(wallHit({ x: 0, z: -8, heading: Math.PI })).toBe(false);
-    expect(wallHit({ x: 0, z: -9, heading: Math.PI })).toBe(false);
-    expect(slotBackHit({ x: 0, z: -9, heading: Math.PI })).toBe(false);
+  it("a ferry centred in either berth slot does not touch a wall", () => {
+    expect(wallHit({ x: B1, z: -8, heading: Math.PI })).toBe(false);
+    expect(wallHit({ x: B2, z: -8, heading: Math.PI })).toBe(false);
+    expect(wallHit({ x: B1, z: -9, heading: Math.PI })).toBe(false);
+    expect(slotBackHit({ x: B1, z: -9, heading: Math.PI })).toBe(false);
+    expect(slotBackHit({ x: B2, z: -9, heading: Math.PI })).toBe(false);
   });
 
-  it("clipping the pier building beside the slot counts as a hit", () => {
-    expect(wallHit({ x: 4.2, z: PIER_FRONT_Z + 1.2, heading: Math.PI })).toBe(true);
-    expect(wallHit({ x: -4.2, z: PIER_FRONT_Z + 1.2, heading: Math.PI })).toBe(true);
+  it("clipping the pier building beside the berths counts as a hit", () => {
+    expect(wallHit({ x: BERTH_OUTER + 1.2, z: PIER_FRONT_Z + 1.2, heading: Math.PI })).toBe(true);
+    expect(wallHit({ x: -BERTH_OUTER - 1.2, z: PIER_FRONT_Z + 1.2, heading: Math.PI })).toBe(true);
+  });
+
+  it("the central pontoon between the two berths blocks the ferry", () => {
+    expect(wallHit({ x: 0, z: PIER_FRONT_Z + 1.2, heading: Math.PI })).toBe(true);
+    expect(wallHit({ x: 0, z: -6, heading: Math.PI })).toBe(false);
   });
 
   it("the promenade quay further out also blocks the ferry", () => {
@@ -71,13 +113,27 @@ describe("pier and promenade walls", () => {
   });
 
   it("clear water in front of the pier is safe", () => {
-    expect(wallHit({ x: 4.2, z: -6, heading: Math.PI })).toBe(false);
-    expect(wallHit({ x: BERTH_HALF_WIDTH + 0.2, z: -8, heading: 0 })).toBe(false);
+    expect(wallHit({ x: BERTH_OUTER + 1.2, z: -6, heading: Math.PI })).toBe(false);
+    expect(wallHit({ x: B2 + 0.2, z: -8, heading: 0 })).toBe(false);
   });
 
-  it("pushing past the recessed back wall inside the slot is a hit", () => {
-    expect(slotBackHit({ x: 0, z: SLOT_BACK_Z + 0.9, heading: Math.PI })).toBe(true);
-    expect(slotBackHit({ x: 0, z: SLOT_BACK_Z + 4, heading: Math.PI })).toBe(false);
+  it("pushing past the recessed back wall inside a slot is a hit", () => {
+    expect(slotBackHit({ x: B1, z: SLOT_BACK_Z + 0.9, heading: Math.PI })).toBe(true);
+    expect(slotBackHit({ x: B2, z: SLOT_BACK_Z + 0.9, heading: Math.PI })).toBe(true);
+    expect(slotBackHit({ x: B1, z: SLOT_BACK_Z + 4, heading: Math.PI })).toBe(false);
+  });
+});
+
+describe("occupied berth ferry", () => {
+  it("detects the hull running into the docked ferry's berth", () => {
+    expect(hitsOccupiedFerry({ x: B1, z: PIER_FRONT_Z + OCCUPIED_FERRY_LEN + 0.4, heading: Math.PI }, 0)).toBe(true);
+    expect(hitsOccupiedFerry({ x: B1, z: -5, heading: Math.PI }, 0)).toBe(true);
+  });
+
+  it("leaves the open berth and open water clear", () => {
+    expect(hitsOccupiedFerry({ x: B2, z: PIER_FRONT_Z + OCCUPIED_FERRY_LEN + 0.4, heading: Math.PI }, 0)).toBe(false);
+    expect(hitsOccupiedFerry({ x: B1, z: 2, heading: Math.PI }, 0)).toBe(false);
+    expect(hitsOccupiedFerry({ x: B1, z: PIER_FRONT_Z - 0.5, heading: Math.PI }, 1)).toBe(false);
   });
 });
 

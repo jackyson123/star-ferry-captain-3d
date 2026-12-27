@@ -6,11 +6,18 @@ export const STORAGE_KEY = "star-ferry-captain-3d:v1";
 export function defaultRecord(): GameRecord {
   const bestByRoute = {} as Record<RouteId, RouteRecord>;
   for (const id of ROUTE_ORDER) bestByRoute[id] = { score: 0, stars: 0 };
-  return { bestByRoute, muted: false, lang: "tc" };
+  return { bestByRoute, muted: false, lang: "tc", totalStars: 0 };
 }
 
 function safeInt(v: unknown, max = 10_000_000): number {
   return typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.min(max, Math.round(v)) : 0;
+}
+
+/** Total stars across every route — drives the captain rank badge. */
+export function totalStarsOf(bestByRoute: Record<RouteId, RouteRecord>): number {
+  let sum = 0;
+  for (const id of ROUTE_ORDER) sum += bestByRoute[id]?.stars ?? 0;
+  return sum;
 }
 
 /** Coerce whatever was in localStorage into a valid record. */
@@ -33,6 +40,7 @@ export function sanitizeRecord(raw: unknown): GameRecord {
   }
   out.muted = obj.muted === true;
   out.lang = obj.lang === "en" ? "en" : ("tc" satisfies Lang);
+  out.totalStars = totalStarsOf(out.bestByRoute);
   return out;
 }
 
@@ -50,7 +58,8 @@ export function loadRecord(): GameRecord {
 export function saveRecord(record: GameRecord): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(record));
+    const payload: GameRecord = { ...record, totalStars: totalStarsOf(record.bestByRoute) };
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch {
     // storage may be unavailable (private mode / quota) — scores just won't persist
   }

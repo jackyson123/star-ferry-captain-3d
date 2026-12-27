@@ -164,6 +164,13 @@ test.describe("helm & engine telegraph", () => {
     await expect(page.getByTestId("route-name")).toHaveText("夜航強風挑戰");
 
     await press(page, "route-button", mobile);
+    await expect.poll(async () => (await state(page)).routeId).toBe("shuttle");
+    s = await state(page);
+    expect(s.pools.barges).toBe(2);
+    expect(s.legs).toBe(2);
+    await expect(page.getByTestId("route-name")).toContainText("連泊挑戰");
+
+    await press(page, "route-button", mobile);
     await expect.poll(async () => (await state(page)).routeId).toBe("central");
     s = await state(page);
     expect(s.timeLeft).toBeGreaterThan(119);
@@ -237,10 +244,12 @@ test.describe("harbour physics inside the app", () => {
     await startRoute(page, "central");
     await page.evaluate(() => {
       window.__ferry!.clearBarges();
-      window.__ferry!.setThrottle(4);
-      window.__ferry!.setBoat({ x: -2.5, z: 2.0, heading: 2.95, speed: 1.4 });
+      window.__ferry!.setThrottle(3);
+      window.__ferry!.setBoat({ x: -2.9, z: 2.0, heading: 2.95, speed: 1.2 });
+      window.__ferry!.stepFrames(100, 1 / 60);
+      // coast to a stop mid-harbour so the follow-up HUD polls stay readable
+      window.__ferry!.setThrottle(1);
     });
-    await stepFrames(page, 120, 1 / 60);
     await expect.poll(async () => Number(await page.getByTestId("route-progress").getAttribute("data-progress")), { timeout: 10_000 }).toBeGreaterThan(0.2);
     await expect(page.getByTestId("timer")).not.toContainText("02:00");
     await expect
@@ -266,7 +275,7 @@ test.describe("docking, grades and failure cards", () => {
     await startRoute(page, "central");
     await page.evaluate(() => {
       window.__ferry!.clearBarges();
-      window.__ferry!.setBoat({ x: 0.4, z: -8.2, heading: Math.PI, speed: 0.8 });
+      window.__ferry!.setBoat({ x: -2.65, z: -8.2, heading: Math.PI, speed: 0.8 });
       window.__ferry!.setThrottle(2);
       window.__ferry!.stepFrames(120, 1 / 60);
     });
@@ -286,7 +295,7 @@ test.describe("docking, grades and failure cards", () => {
     // HARD: too fast on the fender line
     await page.evaluate(() => {
       window.__ferry!.clearBarges();
-      window.__ferry!.setBoat({ x: 0.4, z: -8.15, heading: Math.PI, speed: 1.7 });
+      window.__ferry!.setBoat({ x: -2.65, z: -8.15, heading: Math.PI, speed: 1.7 });
       window.__ferry!.setThrottle(2);
       window.__ferry!.stepFrames(120, 1 / 60);
     });
@@ -299,10 +308,10 @@ test.describe("docking, grades and failure cards", () => {
     await expect.poll(async () => (await state(page)).routeId).toBe("wanchai");
     expect((await state(page)).phase).toBe("playing");
 
-    // CRASH: crooked touch at the fender line
+    // CRASH: crooked touch at the fender line (berth 2 is the open berth on this route)
     await page.evaluate(() => {
       window.__ferry!.clearBarges();
-      window.__ferry!.setBoat({ x: 0, z: -8.4, heading: Math.PI + 0.5, speed: 0.6 });
+      window.__ferry!.setBoat({ x: 3.05, z: -8.4, heading: Math.PI + 0.5, speed: 0.6 });
       window.__ferry!.setThrottle(1);
       window.__ferry!.stepFrames(120, 1 / 60);
     });
@@ -321,7 +330,7 @@ test.describe("docking, grades and failure cards", () => {
     await startRoute(page, "central");
     await page.evaluate(() => {
       window.__ferry!.clearBarges();
-      window.__ferry!.setBoat({ x: 4.4, z: -7.0, heading: Math.PI, speed: 1.2 });
+      window.__ferry!.setBoat({ x: 7.4, z: -7.0, heading: Math.PI, speed: 1.2 });
       window.__ferry!.setThrottle(3);
       window.__ferry!.stepFrames(150, 1 / 60);
     });

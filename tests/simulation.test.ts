@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BERTH_HALF_WIDTH, DOCK_POINTS, PHYS_DT, PIER_FRONT_Z } from "@/lib/game/constants";
+import { BERTH_CENTRES, BERTH_OUTER, DOCK_POINTS, PHYS_DT, PIER_FRONT_Z } from "@/lib/game/constants";
 import { ROUTES } from "@/lib/game/routes";
 import { GameSim } from "@/lib/game/simulation";
 import { defaultRecord, sanitizeRecord, STORAGE_KEY } from "@/lib/game/storage";
@@ -12,7 +12,7 @@ function advance(sim: GameSim, seconds: number): void {
 
 /** Drop the ferry just short of the fender line, aimed straight at the berth. */
 function placeOnApproach(sim: GameSim, over: { x?: number; z?: number; heading?: number; speed?: number } = {}): void {
-  sim.boat.x = over.x ?? 0;
+  sim.boat.x = over.x ?? BERTH_CENTRES[0];
   sim.boat.z = over.z ?? -7.6;
   sim.boat.heading = over.heading ?? Math.PI;
   sim.boat.speed = over.speed ?? 0.4;
@@ -148,7 +148,7 @@ describe("docking evaluation", () => {
   it("docks with a Perfect Kiss when slow, centred and straight", () => {
     const sim = new GameSim();
     sim.start();
-    placeOnApproach(sim, { x: 0, z: -8.6, speed: 0.3 });
+    placeOnApproach(sim, { x: BERTH_CENTRES[0], z: -8.6, speed: 0.3 });
     sim.setThrottle(1);
     const events: GameEvent[] = [];
     for (let i = 0; i < 400 && sim.phase === "playing"; i += 1) {
@@ -179,17 +179,17 @@ describe("docking evaluation", () => {
       for (let i = 0; i < 300 && sim.phase === "playing"; i += 1) sim.step(1 / 60);
       return sim;
     };
-    const gentle = run(0.8, Math.PI, 0.5, 2);
+    const gentle = run(0.8, Math.PI, BERTH_CENTRES[0] + 0.5, 2);
     expect(gentle.phase).toBe("docked");
     expect(gentle.result!.grade).toBe("gentle");
     expect(gentle.result!.stars).toBe(2);
 
-    const hard = run(1.7, Math.PI, 0.5);
+    const hard = run(1.7, Math.PI, BERTH_CENTRES[0] + 0.5);
     expect(hard.phase).toBe("docked");
     expect(hard.result!.grade).toBe("hard");
     expect(hard.result!.stars).toBe(1);
 
-    const crooked = run(0.6, Math.PI + 0.5, 0, 1, -8.4);
+    const crooked = run(0.6, Math.PI + 0.5, BERTH_CENTRES[0], 1, -8.4);
     expect(crooked.phase).toBe("failed");
     expect(crooked.failReason).toBe("crash");
     expect(crooked.result!.grade).toBe("crash");
@@ -199,7 +199,7 @@ describe("docking evaluation", () => {
   it("a crash at the fender line keeps the result for the failure card", () => {
     const sim = new GameSim();
     sim.start();
-    placeOnApproach(sim, { x: 0, z: -9, speed: 2.2 });
+    placeOnApproach(sim, { x: BERTH_CENTRES[0], z: -9, speed: 2.2 });
     sim.setThrottle(4);
     let sawCrash = false;
     let sawFailed = false;
@@ -219,7 +219,7 @@ describe("docking evaluation", () => {
   it("keeps the better of two dockings in the route record", () => {
     const sim = new GameSim({ record: { ...defaultRecord(), bestByRoute: { ...defaultRecord().bestByRoute, central: { score: 999_999, stars: 3 } } } });
     sim.start();
-    placeOnApproach(sim, { x: 0, z: -8.6, speed: 0.3 });
+    placeOnApproach(sim, { x: BERTH_CENTRES[0], z: -8.6, speed: 0.3 });
     sim.setThrottle(1);
     advance(sim, 3);
     expect(sim.phase).toBe("docked");
@@ -230,7 +230,7 @@ describe("docking evaluation", () => {
     // a better star rating is a new best even when the old score is lower
     const sim2 = new GameSim({ record: { ...defaultRecord(), bestByRoute: { ...defaultRecord().bestByRoute, central: { score: 100, stars: 1 } } } });
     sim2.start();
-    placeOnApproach(sim2, { x: 0, z: -8.6, speed: 0.3 });
+    placeOnApproach(sim2, { x: BERTH_CENTRES[0], z: -8.6, speed: 0.3 });
     sim2.setThrottle(1);
     advance(sim2, 3);
     expect(sim2.phase).toBe("docked");
@@ -241,7 +241,7 @@ describe("docking evaluation", () => {
   it("counts the bay offset: a bow outside the slot hits the pier instead of docking", () => {
     const sim = new GameSim();
     sim.start();
-    placeOnApproach(sim, { x: BERTH_HALF_WIDTH + 1.2, z: -8.2, speed: 0.4 });
+    placeOnApproach(sim, { x: BERTH_OUTER + 1.2, z: -8.2, speed: 0.4 });
     sim.setThrottle(1);
     for (let i = 0; i < 300 && sim.phase === "playing"; i += 1) sim.step(1 / 60);
     expect(sim.phase).toBe("failed");
@@ -251,7 +251,7 @@ describe("docking evaluation", () => {
   it("a low-speed touch just outside the perfect offset lands Gentle rather than Perfect", () => {
     const sim = new GameSim();
     sim.start();
-    placeOnApproach(sim, { x: 2.0, z: -8.5, speed: 0.2 });
+    placeOnApproach(sim, { x: BERTH_CENTRES[0] + 2.0, z: -8.5, speed: 0.2 });
     sim.setThrottle(1);
     for (let i = 0; i < 300 && sim.phase === "playing"; i += 1) sim.step(1 / 60);
     expect(sim.phase).toBe("docked");
@@ -263,7 +263,7 @@ describe("collisions and failure", () => {
   it("hitting the pier building fails with pier", () => {
     const sim = new GameSim();
     sim.start();
-    sim.boat.x = 4.4;
+    sim.boat.x = BERTH_OUTER + 1.5;
     sim.boat.z = -7.0;
     sim.boat.heading = Math.PI;
     sim.boat.speed = 1.2;
@@ -370,7 +370,7 @@ describe("progress, approach status and HUD key", () => {
     expect(p0).toBeGreaterThanOrEqual(0);
     expect(p0).toBeLessThan(0.15);
     sim.start();
-    placeOnApproach(sim, { x: 0, z: -9, speed: 0.2 });
+    placeOnApproach(sim, { x: -0.4, z: -9, speed: 0.2 });
     expect(sim.progress()).toBeGreaterThan(0.9);
   });
 
@@ -379,13 +379,13 @@ describe("progress, approach status and HUD key", () => {
     sim.start();
     sim.barges = [];
     expect(sim.approachStatus()).toBe("far");
-    placeOnApproach(sim, { x: 0, z: -6, heading: Math.PI, speed: 0.3 });
+    placeOnApproach(sim, { x: BERTH_CENTRES[0], z: -6, heading: Math.PI, speed: 0.3 });
     expect(sim.approachStatus()).toBe("ok");
-    placeOnApproach(sim, { x: 0, z: -6, heading: Math.PI, speed: 1.6 });
+    placeOnApproach(sim, { x: BERTH_CENTRES[0], z: -6, heading: Math.PI, speed: 1.6 });
     expect(sim.approachStatus()).toBe("fast");
-    placeOnApproach(sim, { x: 0, z: -6, heading: Math.PI + 0.6, speed: 0.3 });
+    placeOnApproach(sim, { x: BERTH_CENTRES[0], z: -6, heading: Math.PI + 0.6, speed: 0.3 });
     expect(sim.approachStatus()).toBe("angle");
-    placeOnApproach(sim, { x: 3.6, z: -6, heading: Math.PI, speed: 0.3 });
+    placeOnApproach(sim, { x: 0, z: -6, heading: Math.PI, speed: 0.3 });
     expect(sim.approachStatus()).toBe("offset");
   });
 
@@ -448,7 +448,7 @@ describe("record storage helpers", () => {
     expect(cleaned.bestByRoute.central).toEqual({ score: 12346, stars: 3 });
     expect(cleaned.bestByRoute.night).toEqual({ score: 0, stars: 0 });
     expect(cleaned.bestByRoute.wanchai).toEqual({ score: 0, stars: 0 });
-    expect(Object.keys(cleaned.bestByRoute).sort()).toEqual(["central", "night", "wanchai"]);
+    expect(Object.keys(cleaned.bestByRoute).sort()).toEqual(["central", "night", "shuttle", "wanchai"]);
     expect(cleaned.muted).toBe(true);
     expect(cleaned.lang).toBe("en");
     expect(sanitizeRecord({ lang: "fr" }).lang).toBe("tc");

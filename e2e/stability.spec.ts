@@ -62,24 +62,36 @@ test.describe("long-run stability", () => {
     const errors = collectErrors(page);
     await boot(page);
     await startRoute(page, "central");
-    const base = await state(page);
 
-    for (let i = 0; i < 9; i += 1) {
+    // warm up: one full cycle through all 4 routes brings GPU resources to steady state
+    for (let i = 0; i < 4; i += 1) {
       await page.evaluate((n) => {
         const api = window.__ferry!;
-        const routes = ["central", "wanchai", "night"];
-        api.selectRoute(routes[n % 3]);
+        api.selectRoute(["central", "wanchai", "night", "shuttle"][n % 4]);
+        api.retry();
+        api.stepFrames(30, 1 / 60);
+      }, i);
+    }
+    await page.evaluate(() => window.__ferry!.start("central"));
+    const base = await stepFrames(page, 20, 1 / 60);
+
+    for (let i = 0; i < 12; i += 1) {
+      await page.evaluate((n) => {
+        const api = window.__ferry!;
+        const routes = ["central", "wanchai", "night", "shuttle"];
+        api.selectRoute(routes[n % 4]);
         api.retry();
         api.stepFrames(30, 1 / 60);
       }, i);
     }
     await page.evaluate(() => {
-      window.__ferry!.selectRoute("central");
-      window.__ferry!.retry();
+      window.__ferry!.start("central");
     });
     const after = await stepFrames(page, 20, 1 / 60);
+    expect(after.routeId).toBe("central");
     expect(after.pools.buoys).toBe(2);
     expect(after.pools.barges).toBe(1);
+    expect(after.pools.gates).toBe(2);
     expect(after.pools.sceneChildren).toBe(base.pools.sceneChildren);
     expect(after.diagnostics.geometries).toBe(base.diagnostics.geometries);
     expect(Math.abs(after.diagnostics.textures - base.diagnostics.textures)).toBeLessThanOrEqual(2);

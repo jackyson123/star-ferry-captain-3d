@@ -1,4 +1,4 @@
-import type { FailReason, Grade, Lang, RouteId } from "@/lib/game/types";
+import type { DynamicKind, FailReason, Grade, Lang, RouteId } from "@/lib/game/types";
 
 export type { RouteId };
 
@@ -41,6 +41,10 @@ export interface Strings {
   labelBase: string;
   labelTime: string;
   labelPrecision: string;
+  labelBonus: string;
+  labelCourtesy: string;
+  labelGates: string;
+  labelCombo: string;
   unitKts: string;
   unitDeg: string;
   unitM: string;
@@ -58,6 +62,31 @@ export interface Strings {
   throttleLabel: string;
   throttleZh: readonly string[];
   speedLabel: string;
+  /* ----- v2 ----- */
+  berthLabel: string;
+  berth1: string;
+  berth2: string;
+  berthOccupied: string;
+  berthOpen: string;
+  berthTarget: string;
+  comboLabel: string;
+  gatesLabel: string;
+  bonusLabel: string;
+  alert: Record<DynamicKind, string>;
+  toastCourtesy: string;
+  toastGate: string;
+  toastGust: string;
+  rankLabel: string;
+  rankUp: string;
+  nextRank: string;
+  maxRank: string;
+  starsUnit: string;
+  legComplete: string;
+  legCompleteSub: string;
+  continueLeg: string;
+  legTag: string;
+  combinedScore: string;
+  resultSubtitle: string;
 }
 
 export const THROTTLE_ZH_TC = ["倒車", "停車", "慢速", "半速", "全速"] as const;
@@ -77,12 +106,12 @@ export const STRINGS: Record<Lang, Strings> = {
     windPrefix: "WIND:",
     knotsUnit: "kts",
     routeButton: "航線",
-    titleDesc: "揸住綠色天星小輪橫渡維港，頂住側風同水流，喺尖沙咀碼頭用最溫柔嘅一吻泊岸！",
+    titleDesc: "揸住綠色天星小輪橫渡維港：鳴笛禮讓貨躉、揀啱空置泊位、穿過光道光環，仲要頂住突發陣風同水警輪，喺尖沙咀碼頭用最溫柔嘅一吻泊岸！",
     chooseRoute: "揀航線",
     start: "啟航！",
     startHint: "撳「啟航！」或者按 Enter / 空白鍵",
-    controlsKb: "A / D 或 ← → 轉舵 · W / S 或 ↑ ↓ 加減速 · 空白鍵鳴笛",
-    controlsTouch: "拖動舵輪轉舵 · 拉油門桿加減速 · 撳「鳴笛」",
+    controlsKb: "A / D 或 ← → 轉舵 · W / S 或 ↑ ↓ 加減速 · 空白鍵鳴笛（近船可禮讓）",
+    controlsTouch: "拖動舵輪轉舵 · 拉油門桿加減速 · 撳「鳴笛」禮讓",
     difficulty: "難度",
     pausedTitle: "已暫停",
     pauseNote: "乘客等你埋岸，準備好就繼續。",
@@ -100,6 +129,10 @@ export const STRINGS: Record<Lang, Strings> = {
     labelBase: "泊岸分",
     labelTime: "時間獎金",
     labelPrecision: "精準獎金",
+    labelBonus: "禮讓＋光環獎金",
+    labelCourtesy: "鳴笛禮讓",
+    labelGates: "光道光環",
+    labelCombo: "最高連擊",
     unitKts: "kts",
     unitDeg: "°",
     unitM: "m",
@@ -120,13 +153,17 @@ export const STRINGS: Record<Lang, Strings> = {
       pier: "撞埋碼頭！",
       barge: "撞到貨躉！",
       buoy: "撞到浮標！",
+      occupied: "撞到停泊中嘅小輪！",
+      police: "撞到水警輪！",
       timeout: "唔夠時間！",
     },
     failSub: {
       crash: "埋岸前要收慢速度、對正碼頭中線。",
       pier: "要對正泊位缺口，慢慢駛入。",
-      barge: "睇實雷達，避開過路嘅貨躉。",
+      barge: "睇實雷達，避開過路嘅貨躉，或者鳴笛叫佢讓路。",
       buoy: "紅色同綠色浮標都唔可以掂到。",
+      occupied: "嗰個泊位有船停緊 — 揀另一個空置泊位入。",
+      police: "水警輪橫過航道：睇雷達預警、避開佢或者鳴笛叫佢收油。",
       timeout: "天星小輪要準時開下一班，快啲再試！",
     },
     approach: {
@@ -141,14 +178,42 @@ export const STRINGS: Record<Lang, Strings> = {
     toastThrottle: "車鐘：",
     routeToast: {
       central: "航線：中環 → 尖沙咀",
-      wanchai: "航線：灣仔 → 尖沙咀",
-      night: "航線：夜航強風挑戰",
+      wanchai: "航線：灣仔 → 尖沙咀（1號泊位被佔）",
+      night: "航線：夜航強風挑戰（2號泊位被佔）",
+      shuttle: "航線：連泊挑戰（雙程）",
     },
     radarLabel: "泊岸雷達",
     wheelLabel: "舵輪",
     throttleLabel: "油門桿",
     throttleZh: THROTTLE_ZH_TC,
     speedLabel: "船速",
+    berthLabel: "泊位",
+    berth1: "1號泊位",
+    berth2: "2號泊位",
+    berthOccupied: "被佔",
+    berthOpen: "空置",
+    berthTarget: "目標",
+    comboLabel: "連擊",
+    gatesLabel: "光環",
+    bonusLabel: "獎金",
+    alert: {
+      gust: "⚠ 突發陣風！抓實舵輪",
+      police: "⚠ 水警輪橫過！避開或鳴笛禮讓",
+    },
+    toastCourtesy: "鳴笛禮讓",
+    toastGate: "光道光環",
+    toastGust: "突發陣風！",
+    rankLabel: "船長稱號",
+    rankUp: "晉升稱號",
+    nextRank: "下一稱號",
+    maxRank: "已達最高稱號",
+    starsUnit: "星",
+    legComplete: "第 1 程完成！",
+    legCompleteSub: "泊完 2號泊位，下一程回航泊 1號泊位 — 兩程分數合計！",
+    continueLeg: "繼續第 2 程",
+    legTag: "第 2 程",
+    combinedScore: "兩程合計",
+    resultSubtitle: "連泊挑戰 · 兩程合計得分",
   },
   en: {
     reset: "RESET",
@@ -163,12 +228,12 @@ export const STRINGS: Record<Lang, Strings> = {
     windPrefix: "WIND:",
     knotsUnit: "kts",
     routeButton: "ROUTE",
-    titleDesc: "Take the green Star Ferry across Victoria Harbour, hold her against wind and current, and kiss the Tsim Sha Tsui fender line.",
+    titleDesc: "Take the green Star Ferry across Victoria Harbour: sound the horn to make barges yield, pick the open berth, thread the glowing channel gates, and hold her against sudden gusts and the marine police launch.",
     chooseRoute: "CHOOSE A ROUTE",
     start: "SET SAIL!",
     startHint: "Press SET SAIL! or hit Enter / Space",
-    controlsKb: "A / D or ← → helm · W / S or ↑ ↓ telegraph · Space horn",
-    controlsTouch: "Drag the wheel to steer · Pull the telegraph lever · Tap HORN",
+    controlsKb: "A / D or ← → helm · W / S or ↑ ↓ telegraph · Space horn (yield nearby boats)",
+    controlsTouch: "Drag the wheel to steer · Pull the telegraph lever · Tap HORN to make way",
     difficulty: "DIFFICULTY",
     pausedTitle: "PAUSED",
     pauseNote: "The passengers are waiting at the pier. Resume when ready.",
@@ -186,6 +251,10 @@ export const STRINGS: Record<Lang, Strings> = {
     labelBase: "Berth bonus",
     labelTime: "Time bonus",
     labelPrecision: "Precision bonus",
+    labelBonus: "Courtesy + gate bonus",
+    labelCourtesy: "Horn courtesy",
+    labelGates: "Channel gates",
+    labelCombo: "Best combo",
     unitKts: "kts",
     unitDeg: "°",
     unitM: "m",
@@ -206,13 +275,17 @@ export const STRINGS: Record<Lang, Strings> = {
       pier: "HIT THE PIER!",
       barge: "HIT A BARGE!",
       buoy: "HIT A BUOY!",
+      occupied: "HIT THE DOCKED FERRY!",
+      police: "HIT THE POLICE LAUNCH!",
       timeout: "OUT OF TIME!",
     },
     failSub: {
       crash: "Slow down and line up with the berth centre before touching the fender line.",
       pier: "Aim for the gap in the berth and ease her in.",
-      barge: "Watch the radar and steer clear of the crossing barges.",
+      barge: "Watch the radar and steer clear — or sound the horn to make it yield.",
       buoy: "Neither the red nor the green buoys may be touched.",
+      occupied: "That berth already has a ferry in it — steer for the open one.",
+      police: "The marine police launch is crossing: read the radar warning, dodge it or horn it down.",
       timeout: "The next sailing cannot wait. Try again!",
     },
     approach: {
@@ -227,14 +300,42 @@ export const STRINGS: Record<Lang, Strings> = {
     toastThrottle: "Telegraph: ",
     routeToast: {
       central: "Route: CENTRAL → TST",
-      wanchai: "Route: WAN CHAI → TST",
-      night: "Route: NIGHT GALE CHALLENGE",
+      wanchai: "Route: WAN CHAI → TST (Berth 1 occupied)",
+      night: "Route: NIGHT GALE CHALLENGE (Berth 2 occupied)",
+      shuttle: "Route: SHUTTLE CHALLENGE (2 legs)",
     },
     radarLabel: "Docking radar",
     wheelLabel: "Helm wheel",
     throttleLabel: "Engine telegraph",
     throttleZh: THROTTLE_ZH_EN,
     speedLabel: "Speed",
+    berthLabel: "Berth",
+    berth1: "Berth 1",
+    berth2: "Berth 2",
+    berthOccupied: "TAKEN",
+    berthOpen: "OPEN",
+    berthTarget: "TARGET",
+    comboLabel: "COMBO",
+    gatesLabel: "GATES",
+    bonusLabel: "BONUS",
+    alert: {
+      gust: "⚠ SUDDEN WIND GUST! Hold the helm",
+      police: "⚠ POLICE LAUNCH CROSSING! Dodge or sound the horn",
+    },
+    toastCourtesy: "HORN YIELD",
+    toastGate: "CHANNEL GATE",
+    toastGust: "WIND GUST!",
+    rankLabel: "CAPTAIN RANK",
+    rankUp: "RANK UP",
+    nextRank: "NEXT RANK",
+    maxRank: "Top rank reached",
+    starsUnit: "★",
+    legComplete: "LEG 1 COMPLETE!",
+    legCompleteSub: "Berth 2 done — now turn round and dock at Berth 1. Both legs count!",
+    continueLeg: "START LEG 2",
+    legTag: "LEG 2",
+    combinedScore: "Combined score",
+    resultSubtitle: "Shuttle challenge · both legs combined",
   },
 };
 

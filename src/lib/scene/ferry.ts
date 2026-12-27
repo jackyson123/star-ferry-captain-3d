@@ -6,7 +6,7 @@ export interface FerryRig {
   group: THREE.Group;
   /** Child that gets the gentle wave bob / roll / pitch so gameplay transforms stay clean. */
   tilt: THREE.Group;
-  /** Hull top-view extrusion (used to clone the white strake). */
+  /** Navigation light glow sprites (port, starboard, masthead, stern). */
   navSprites: THREE.Sprite[];
   lampGlow: THREE.Sprite[];
   funnelTop: THREE.Vector3;
@@ -60,9 +60,20 @@ function hullGeometry(scale: number, height: number): THREE.ExtrudeGeometry {
   return geo;
 }
 
+/** A rounded gunwale rail following the hull outline (bevelled timber/brass capping rail). */
+function gunwaleRail(scale: number, tube: number): THREE.TubeGeometry {
+  const pts: THREE.Vector3[] = [];
+  const shape = hullShape(scale);
+  const p = shape.getPoints(40);
+  for (const v of p) pts.push(new THREE.Vector3(v.x, 0, -v.y));
+  const curve = new THREE.CatmullRomCurve3(pts, true);
+  return new THREE.TubeGeometry(curve, 72, tube, 6, true);
+}
+
 /**
- * The iconic green-and-white Star Ferry: double-deck, timber benches, glowing cabin windows,
- * a white smokestack, rows of orange life buoys, masts and nav lights.
+ * The iconic green-and-white Star Ferry: PBR painted steel hull with bevelled gunwale rails,
+ * double-deck timber cabins, glowing cabin windows, lifeboats on davits, rows of orange life
+ * buoys, brass brightwork, a white smokestack, masts and nav lights.
  * Local frame: bow +Z, starboard +X, waterline y = 0.
  */
 export function buildFerry(mats: Mats): FerryRig {
@@ -73,47 +84,77 @@ export function buildFerry(mats: Mats): FerryRig {
   group.add(tilt);
 
   const o = mats.outline;
-  const green = mats.toon(0x1c6e46);
-  const greenDark = mats.toon(0x134d32);
-  const cream = mats.toon(0xf6f1e2);
-  const roofWhite = mats.toon(0xfbf7ea);
-  const wood = mats.toon(0x8a5a34);
-  const brass = mats.toon(0xc9a24a);
-  const charcoal = mats.toon(0x22262e);
-  const white = mats.toon(0xffffff);
+  const green = mats.pbr("hullGreen", 0x1c6e46);
+  const greenDark = mats.pbr("hullGreen", 0x134d32);
+  const cream = mats.pbr("hullCream", 0xf6f1e2);
+  const roofWhite = mats.pbr("hullCream", 0xfbf7ea);
+  const wood = mats.pbr("weatheredWood", 0xa06a3c);
+  const brass = mats.pbr("brass", 0xc9a24a, { clearcoat: 0.7 });
+  const charcoal = mats.pbr("rubber", 0x22262e);
+  const white = mats.pbr("hullCream", 0xffffff);
+  const deckSteel = mats.pbr("deckSteel", 0x9aa6b2);
+  const rubber = mats.pbr("rubber", 0x1b1f27);
+  const dummy = new THREE.Object3D();
 
-  /* ---------------------------------------------------------------- lower hull */
+  /* ---------------------------------------------------------------- lower hull (PBR painted steel) */
   const hull = outlined(hullGeometry(1, 0.56), green, o, 1.03, 1.04, 1.025);
   hull.position.y = 0.08;
   tilt.add(hull);
 
-  // white strake and the thin green rubbing rail above it
-  const strake = hullGeometry(1.012, 0.2);
-  const strakeMesh = new THREE.Mesh(strake, cream);
+  // white strake, green rubbing rail above it and red anti-fouling boot
+  const strakeMesh = new THREE.Mesh(hullGeometry(1.012, 0.2), cream);
   strakeMesh.position.y = 0.63;
   tilt.add(strakeMesh);
-  const rail = hullGeometry(1.02, 0.06);
-  const railMesh = new THREE.Mesh(rail, greenDark);
+  const railMesh = new THREE.Mesh(hullGeometry(1.02, 0.06), greenDark);
   railMesh.position.y = 0.82;
   tilt.add(railMesh);
-  // red anti-fouling hint right at the waterline
-  const boot = hullGeometry(1.006, 0.05);
-  const bootMesh = new THREE.Mesh(boot, mats.toon(0x8f2f2a));
+  const bootMesh = new THREE.Mesh(hullGeometry(1.006, 0.05), mats.pbr("hullGreen", 0x8f2f2a));
   bootMesh.position.y = 0.04;
   tilt.add(bootMesh);
 
-  // deck floor
-  const deck = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 4.3), mats.toon(0xd8c9a4));
+  // bevelled gunwale capping rail (brass-capped timber) + rubber rubbing strake
+  const capRail = new THREE.Mesh(gunwaleRail(1.035, 0.035), wood);
+  capRail.position.y = 0.9;
+  tilt.add(capRail);
+  const rubRail = new THREE.Mesh(gunwaleRail(1.022, 0.028), rubber);
+  rubRail.position.y = 0.52;
+  tilt.add(rubRail);
+
+  // deck floor (weathered timber planks)
+  const deck = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 4.3), mats.pbr("weatheredWood", 0xd8c9a4, { repeat: [1, 3] }));
   deck.rotation.x = -Math.PI / 2;
   deck.position.y = 0.885;
   tilt.add(deck);
+
+  // brass mooring bollards on the bow and stern decks
+  const bollardGeo = new THREE.CylinderGeometry(0.045, 0.055, 0.12, 8);
+  const bollards = new THREE.InstancedMesh(bollardGeo, brass, 4);
+  [
+    [-0.42, 0.97, 1.78],
+    [0.42, 0.97, 1.78],
+    [-0.42, 0.97, -1.78],
+    [0.42, 0.97, -1.78],
+  ].forEach(([bx, by, bz], i) => {
+    dummy.position.set(bx, by, bz);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    bollards.setMatrixAt(i, dummy.matrix);
+  });
+  bollards.instanceMatrix.needsUpdate = true;
+  bollards.frustumCulled = false;
+  tilt.add(bollards);
 
   /* ---------------------------------------------------------------- lower deck cabin */
   const lowerCabin = box(1.44, 0.56, 2.72, cream, o, 1.03);
   lowerCabin.position.set(0, 1.17, 0);
   tilt.add(lowerCabin);
+  // eves trim along the cabin roofline
+  const eave = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 2.8), greenDark);
+  eave.position.set(0, 1.46, 0);
+  tilt.add(eave);
 
-  const windowMatLower = mats.basic(0xffffff, { map: mats.windowLowerTex, transparent: true, depthWrite: false });
+  const windowMatLower = mats.basic(0xffffff, { map: mats.windowLowerTex, transparent: true, depthWrite: false, hdr: 1.9 });
   const winL = new THREE.Mesh(new THREE.PlaneGeometry(2.62, 0.5), windowMatLower);
   winL.position.set(0.727, 1.14, 0);
   winL.rotation.y = Math.PI / 2;
@@ -123,8 +164,7 @@ export function buildFerry(mats: Mats): FerryRig {
   winR.rotation.y = -Math.PI / 2;
   tilt.add(winR);
 
-  // small cabin windows on the bow & stern faces
-  const endWinMat = mats.basic(0xffd77a, { transparent: true, opacity: 0.95 });
+  const endWinMat = mats.basic(0xffd77a, { transparent: true, opacity: 0.95, hdr: 1.7 });
   for (const zDir of [1, -1]) {
     for (let i = -1; i <= 1; i += 1) {
       const w = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.22), endWinMat);
@@ -133,18 +173,33 @@ export function buildFerry(mats: Mats): FerryRig {
       tilt.add(w);
     }
   }
+  // timber window mullions along both cabin sides (instanced)
+  const mullionGeo = new THREE.BoxGeometry(0.03, 0.52, 0.035);
+  const mullions = new THREE.InstancedMesh(mullionGeo, greenDark, 18);
+  let mi = 0;
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 9; i += 1) {
+      dummy.position.set(sx * 0.735, 1.14, -1.16 + i * 0.29);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      mullions.setMatrixAt(mi, dummy.matrix);
+      mi += 1;
+    }
+  }
+  mullions.instanceMatrix.needsUpdate = true;
+  mullions.frustumCulled = false;
+  tilt.add(mullions);
 
-  /* ---------------------------------------------------------------- open bow & stern decks */
+  /* ---------------------------------------------------------------- open bow & stern decks with bench rows */
   for (const zBase of [1.36, -1.36]) {
     const dir = Math.sign(zBase);
-    // timber benches
     const bench = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.07, 0.3), wood);
     bench.position.set(0, 1.0, zBase + dir * 0.34);
     tilt.add(bench);
     const back = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.24, 0.05), wood);
     back.position.set(0, 1.12, zBase + dir * 0.5);
     tilt.add(back);
-    // railings: side rails and a pair of posts
     for (const sx of [-1, 1]) {
       const railTop = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.56), white);
       railTop.position.set(sx * 0.68, 1.32, zBase + dir * 0.28);
@@ -156,7 +211,6 @@ export function buildFerry(mats: Mats): FerryRig {
       post.position.set(sx * 0.68, 1.1, zBase + dir * 0.52);
       tilt.add(post);
     }
-    // bow/stern transverse rail
     const cross = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.05, 0.05), white);
     cross.position.set(0, 1.32, zBase + dir * 0.62);
     tilt.add(cross);
@@ -165,20 +219,58 @@ export function buildFerry(mats: Mats): FerryRig {
     tilt.add(crossMid);
   }
 
-  /* ---------------------------------------------------------------- upper deck slab + trims */
+  /* ---------------------------------------------------------------- upper deck slab, trim & deck benches */
   const slab = box(1.6, 0.09, 3.04, cream, o, 1.02);
   slab.position.set(0, 1.5, 0);
   tilt.add(slab);
   const slabTrim = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.05, 3.08), green);
   slabTrim.position.set(0, 1.45, 0);
   tilt.add(slabTrim);
+  // upper-deck timber slatted floor
+  const upperFloor = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.96), mats.pbr("weatheredWood", 0xb89a6a, { repeat: [1, 3] }));
+  upperFloor.rotation.x = -Math.PI / 2;
+  upperFloor.position.set(0, 1.552, 0);
+  tilt.add(upperFloor);
+
+  // rows of open-air bench seats on the upper deck (instanced slats)
+  const seatGeo = new THREE.BoxGeometry(0.42, 0.05, 0.2);
+  const seats = new THREE.InstancedMesh(seatGeo, mats.pbr("weatheredWood", 0x9a6a3e), 8);
+  let si = 0;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1.15, -0.7, 0.7, 1.15]) {
+      dummy.position.set(sx * 0.52, 1.64, sz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      seats.setMatrixAt(si, dummy.matrix);
+      si += 1;
+    }
+  }
+  seats.instanceMatrix.needsUpdate = true;
+  seats.frustumCulled = false;
+  tilt.add(seats);
+  // seat backrests
+  const backSeats = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.14, 0.03), wood, 8);
+  si = 0;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1.15, -0.7, 0.7, 1.15]) {
+      dummy.position.set(sx * 0.52, 1.72, sz - Math.sign(sz) * 0.1);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      backSeats.setMatrixAt(si, dummy.matrix);
+      si += 1;
+    }
+  }
+  backSeats.instanceMatrix.needsUpdate = true;
+  backSeats.frustumCulled = false;
+  tilt.add(backSeats);
 
   /* ---------------------------------------------------------------- upper deck cabin */
   const upperCabin = box(1.22, 0.5, 2.16, cream, o, 1.035);
   upperCabin.position.set(0, 1.8, 0);
   tilt.add(upperCabin);
-
-  const windowMatUpper = mats.basic(0xffffff, { map: mats.windowUpperTex, transparent: true, depthWrite: false });
+  const windowMatUpper = mats.basic(0xffffff, { map: mats.windowUpperTex, transparent: true, depthWrite: false, hdr: 1.9 });
   const uwinL = new THREE.Mesh(new THREE.PlaneGeometry(2.08, 0.46), windowMatUpper);
   uwinL.position.set(0.617, 1.78, 0);
   uwinL.rotation.y = Math.PI / 2;
@@ -188,7 +280,6 @@ export function buildFerry(mats: Mats): FerryRig {
   uwinR.rotation.y = -Math.PI / 2;
   tilt.add(uwinR);
 
-  // green pillars along the open upper-deck walkway (both sides, fore and aft of the cabin)
   const pillarGeo = new THREE.BoxGeometry(0.07, 0.42, 0.07);
   const pillarZ = [-1.48, -1.2, 1.2, 1.48];
   for (const sx of [-1, 1]) {
@@ -199,7 +290,7 @@ export function buildFerry(mats: Mats): FerryRig {
     }
   }
 
-  /* ---------------------------------------------------------------- roof, bridge & funnel */
+  /* ---------------------------------------------------------------- roof, bridge, funnel */
   const roof = box(1.42, 0.09, 2.7, roofWhite, o, 1.035);
   roof.position.set(0, 2.1, 0);
   tilt.add(roof);
@@ -207,17 +298,31 @@ export function buildFerry(mats: Mats): FerryRig {
   roofGreen.position.set(0, 2.165, 0);
   tilt.add(roofGreen);
 
-  // wheelhouse at the forward end of the upper deck
-  const bridge = box(0.72, 0.26, 0.44, cream, o, 1.05);
-  bridge.position.set(0, 2.03, 1.02);
+  // detailed wheelhouse at the forward end of the upper deck
+  const bridge = box(0.72, 0.28, 0.46, cream, o, 1.05);
+  bridge.position.set(0, 2.04, 1.02);
   tilt.add(bridge);
-  const bridgeGlass = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.1, 0.05), mats.basic(0x9fe0d0));
-  bridgeGlass.position.set(0, 2.06, 1.25);
+  const bridgeGlass = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.1, 0.05), mats.basic(0x9fe0d0, { hdr: 2.1 }));
+  bridgeGlass.position.set(0, 2.07, 1.255);
   tilt.add(bridgeGlass);
-  // brass ship's wheel motif on the bridge front
+  for (const sx of [-1, -0.33, 0.33, 1]) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.11, 0.03), greenDark);
+    bar.position.set(sx * 0.32, 2.07, 1.262);
+    tilt.add(bar);
+  }
   const wheelMotif = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.016, 6, 12), brass);
-  wheelMotif.position.set(0, 1.98, 1.27);
+  wheelMotif.position.set(0, 1.97, 1.28);
   tilt.add(wheelMotif);
+  // radar scanner + searchlight on the bridge roof
+  const radarPost = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.22, 6), white);
+  radarPost.position.set(0, 2.3, 1.02);
+  tilt.add(radarPost);
+  const radarBar = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.035, 0.07), deckSteel);
+  radarBar.position.set(0, 2.42, 1.02);
+  tilt.add(radarBar);
+  const searchlight = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), mats.basic(0xfff6d8, { hdr: 2.4 }));
+  searchlight.position.set(0.24, 2.22, 1.2);
+  tilt.add(searchlight);
 
   // smokestack with green band and dark cap, raked slightly aft
   const funnel = new THREE.Group();
@@ -234,6 +339,27 @@ export function buildFerry(mats: Mats): FerryRig {
   funnel.add(cap);
   tilt.add(funnel);
 
+  /* ---------------------------------------------------------------- lifeboats on davits (port & starboard) */
+  for (const sx of [-1, 1]) {
+    const lb = new THREE.Group();
+    const hullGeo = new THREE.CapsuleGeometry(0.085, 0.34, 4, 8);
+    hullGeo.rotateZ(Math.PI / 2);
+    const hullM = outlined(hullGeo, mats.pbr("hullCream", 0xff7a2f, { roughness: 0.6, metalness: 0.2 }), o, 1.06, 1.06, 1.06);
+    lb.add(hullM);
+    const inner = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.03, 0.09), wood);
+    inner.position.y = 0.075;
+    lb.add(inner);
+    lb.position.set(sx * 0.6, 1.82, -0.62);
+    tilt.add(lb);
+    // davits (small crane arms)
+    for (const dz of [-0.16, 0.16]) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.26, 0.03), deckSteel);
+      arm.position.set(sx * 0.72, 1.92, -0.62 + dz);
+      arm.rotation.z = sx * 0.35;
+      tilt.add(arm);
+    }
+  }
+
   /* ---------------------------------------------------------------- masts, flags & bunting */
   const mastGeo = new THREE.CylinderGeometry(0.022, 0.03, 1.2, 6);
   const masts: Array<[number, number]> = [
@@ -248,18 +374,16 @@ export function buildFerry(mats: Mats): FerryRig {
     const yard = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.03, 0.03), cream);
     yard.position.set(0, mh - 0.2, mz);
     tilt.add(yard);
-    // pennant
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.11), mats.basic(0x1f9b5e, { side: THREE.DoubleSide }));
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.11), mats.basic(0x1f9b5e, { side: THREE.DoubleSide, hdr: 1.3 }));
     flag.position.set(0.1, mh - 0.06, mz);
     tilt.add(flag);
   }
-  // bunting between the fore mast and the funnel
   for (let i = 0; i < 6; i += 1) {
     const t = (i + 0.5) / 6;
     const z = 1.68 + (-0.05 - 1.68) * t;
     const sag = Math.sin(t * Math.PI) * 0.16;
-    const y = 2.42 - 0.02 * 0 - sag + 0.12 * t;
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(0.075, 0.06), mats.basic(flagColors[i % flagColors.length], { side: THREE.DoubleSide }));
+    const y = 2.42 - sag + 0.12 * t;
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(0.075, 0.06), mats.basic(flagColors[i % flagColors.length], { side: THREE.DoubleSide, hdr: 1.3 }));
     f.position.set(0, y, z);
     f.rotation.z = Math.PI / 4;
     tilt.add(f);
@@ -267,18 +391,13 @@ export function buildFerry(mats: Mats): FerryRig {
 
   /* ---------------------------------------------------------------- life buoys (instanced orange rings) */
   const buoyGeo = new THREE.TorusGeometry(0.1, 0.032, 6, 14);
-  const buoyMat = mats.toon(0xff7a2f, { emissive: 0x3a1404 });
+  const buoyMat = mats.pbr("hullCream", 0xff7a2f, { roughness: 0.6, metalness: 0.1, emissive: 0x3a1404, emissiveIntensity: 0.4 });
   const buoyPositions: Array<[number, number, number, number]> = [];
   for (const sx of [-1, 1]) {
-    for (let i = 0; i < 6; i += 1) {
-      buoyPositions.push([sx * 0.62, 1.62, -0.95 + i * 0.38, sx]);
-    }
-    for (let i = 0; i < 2; i += 1) {
-      buoyPositions.push([sx * 0.5, 0.72, -1.3 + i * 0.34, sx]);
-    }
+    for (let i = 0; i < 6; i += 1) buoyPositions.push([sx * 0.62, 1.62, -0.95 + i * 0.38, sx]);
+    for (let i = 0; i < 2; i += 1) buoyPositions.push([sx * 0.5, 0.72, -1.3 + i * 0.34, sx]);
   }
   const buoys = new THREE.InstancedMesh(buoyGeo, buoyMat, buoyPositions.length);
-  const dummy = new THREE.Object3D();
   buoyPositions.forEach(([bx, by, bz, sx], i) => {
     dummy.position.set(bx, by, bz);
     dummy.rotation.set(0, Math.PI / 2, 0);
@@ -292,7 +411,7 @@ export function buildFerry(mats: Mats): FerryRig {
 
   /* ---------------------------------------------------------------- black fenders on the hull */
   const tyreGeo = new THREE.TorusGeometry(0.1, 0.05, 6, 12);
-  const tyres = new THREE.InstancedMesh(tyreGeo, mats.toon(0x1b1f27), 6);
+  const tyres = new THREE.InstancedMesh(tyreGeo, rubber, 6);
   let ti = 0;
   for (const sx of [-1, 1]) {
     for (const tz of [0.7, 0, -0.7]) {
@@ -308,13 +427,13 @@ export function buildFerry(mats: Mats): FerryRig {
   tyres.frustumCulled = false;
   tilt.add(tyres);
 
-  /* ---------------------------------------------------------------- nav lights + glows */
+  /* ---------------------------------------------------------------- nav lights + glows (HDR for bloom) */
   const navSprites: THREE.Sprite[] = [];
   const addLight = (color: number, x: number, y: number, z: number, glowColor: number, size: number) => {
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), mats.basic(color));
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), mats.basic(color, { hdr: 2.6 }));
     bulb.position.set(x, y, z);
     tilt.add(bulb);
-    const s = new THREE.Sprite(mats.glowSprite(glowColor, 0.85));
+    const s = new THREE.Sprite(mats.glowSprite(glowColor, 0.9, mats.glowTex, 1.7));
     s.position.set(x, y, z);
     s.scale.set(size, size, 1);
     tilt.add(s);
@@ -336,7 +455,7 @@ export function buildFerry(mats: Mats): FerryRig {
   }
 
   /* ---------------------------------------------------------------- name bands on the bow shoulders */
-  const nameMat = mats.basic(0x143b2c, { map: mats.ferryNameTex, transparent: true, depthWrite: false });
+  const nameMat = mats.basic(0x143b2c, { map: mats.ferryNameTex, transparent: true, depthWrite: false, hdr: 1.4 });
   for (const sx of [-1, 1]) {
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.15), nameMat);
     plate.position.set(sx * 0.812, 0.72, 0.42);

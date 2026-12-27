@@ -30,12 +30,51 @@ export interface FerrySnapshot {
     base: number;
     timeBonus: number;
     precisionBonus: number;
+    bonus: number;
+    courtesyBonus: number;
+    gateBonus: number;
+    gatesHit: number;
+    bestCombo: number;
     speed: number;
     angleDeg: number;
     offset: number;
     timeLeft: number;
+    legs?: Array<{ grade: string; stars: number; score: number }>;
   } | null;
   failReason: string | null;
+  targetBerthX: number;
+  targetBerth: 0 | 1;
+  occupiedBerth: 0 | 1 | null;
+  berths: Array<{ index: 0 | 1; x: number; occupied: boolean; open: boolean; target: boolean }>;
+  gates: Array<{ id: number; x: number; z: number; radius: number; collected: boolean; collectedAt: number }>;
+  gatesCollected: number;
+  combo: number;
+  comboT: number;
+  bestCombo: number;
+  bonusScore: number;
+  courtesyBonus: number;
+  gateBonus: number;
+  gustT: number;
+  gustWind: { x: number; z: number } | null;
+  gustKnots: number;
+  alert: "gust" | "police" | null;
+  alertT: number;
+  police: { active: boolean; x: number; z: number; dir: 1 | -1; warn: boolean; yieldT: number; yielded: boolean; speed: number } | null;
+  yieldFlash: number;
+  leg: number;
+  legs: number;
+  legResults: Array<{
+    grade: string;
+    stars: number;
+    score: number;
+    bonus: number;
+    gatesHit: number;
+    bestCombo: number;
+  }>;
+  totalStars: number;
+  rankIndex: number;
+  prevRankIndex: number;
+  rain: number;
   diagnostics: {
     calls: number;
     triangles: number;
@@ -48,6 +87,13 @@ export interface FerrySnapshot {
     contextLost: boolean;
     restores: number;
     camera: { x: number; y: number; z: number; fov: number };
+    reflection: boolean;
+    reflectionCalls: number;
+    post: boolean;
+    passes: number;
+    bloom: number;
+    rain: number;
+    gates: number;
   };
   pools: {
     foamActive: number;
@@ -56,6 +102,11 @@ export interface FerrySnapshot {
     barges: number;
     buoys: number;
     ferryVisible: boolean;
+    gates: number;
+    occupied: boolean;
+    police: boolean;
+    rainActive: number;
+    mistLayers: number;
   };
   muted: boolean;
   lang: "tc" | "en";
@@ -91,6 +142,7 @@ declare global {
       getState: () => FerrySnapshot;
       start: (routeId?: string) => FerrySnapshot;
       retry: () => FerrySnapshot;
+      continueLeg: () => { ok: boolean; state: FerrySnapshot };
       home: () => FerrySnapshot;
       selectRoute: (id: string) => FerrySnapshot;
       pause: () => FerrySnapshot;
@@ -111,9 +163,15 @@ declare global {
         x: number;
         z: number;
         heading: number;
-        barges: Array<{ x: number; z: number; len: number; wid: number }>;
+        barges: Array<{ x: number; z: number; len: number; wid: number; yielding?: boolean }>;
         buoys: Array<{ id: number; x: number; z: number; color: string }>;
         status: string;
+        berths: Array<{ index: 0 | 1; x: number; occupied: boolean; open: boolean; target: boolean }>;
+        gates: Array<{ id: number; x: number; z: number; radius: number; collected: boolean }>;
+        police: { x: number; z: number; dir: 1 | -1; active: boolean; yielded: boolean } | null;
+        alert: "gust" | "police" | null;
+        occupied: 0 | 1 | null;
+        combo: number;
       };
       boatScreen: () => { x: number; y: number; visible: boolean };
       berthScreen: () => { x: number; y: number; visible: boolean };
@@ -240,32 +298,61 @@ export async function autopilot(page: Page, maxSeconds = 100, opts: { clearBarge
         const s = api.getState();
         if (s.phase !== "playing") break;
         const d = s.drift;
+        const tx = s.targetBerthX;
         const bowX = s.x + Math.sin(s.heading) * BOW;
         const bowZ = s.z + Math.cos(s.heading) * BOW;
         const dist = bowZ - FENDER;
         const tau = dist / Math.max(0.22, s.speed);
-        const predictedX = bowX + d.x * tau;
 
+        // marine police launch crossing: sound the horn to make it yield, and hold if it is about to cut across
+        const pol = s.police;
+        let hold = false;
+        if (pol && pol.active) {
+          const pd = Math.hypot(pol.x - s.x, pol.z - s.z);
+          if (!pol.yielded && pd < 9.5) api.horn();
+          const relX = (tx - pol.x) * pol.dir;
+          const closing = relX > -0.5;
+          const sp = pol.speed * (pol.yieldT > 0 ? 0.25 : 1);
+          const eta = Math.abs(pol.x - tx) / Math.max(0.4, sp);
+          if (Math.abs(pol.z - s.z) < 4.2 && closing && eta < 1.6 && dist < 9) hold = true;
+        }
+        if (hold) {
+          if (s.throttle !== 1) api.setThrottle(1);
+          api.setRudder(0);
+          api.stepFrames(chunk, dt);
+          t += chunk * dt;
+          continue;
+        }
+
+        const vNow = Math.max(0.3, Math.abs(s.speed));
+        const tgo = dist / vNow;
+        const aimX = tx - d.x * tgo;
         let desired: number;
-        if (dist > 4.5) {
-          const leadX = Math.max(-3.2, Math.min(3.2, -d.x * tau * 0.95));
-          const aimZ = FENDER - 5;
-          desired = Math.atan2(leadX - s.x, aimZ - s.z);
+        if (dist > 11.5) {
+          // swing south of the target berth first so an occupied berth is never in the way
+          const leadX = Math.max(tx - 2.6, Math.min(tx + 2.6, tx - d.x * tau * 0.8));
+          desired = Math.atan2(leadX - s.x, -2.5 - s.z);
+        } else if (dist > 1.8) {
+          // steer at the wind-compensated intercept point on the fender line
+          const lateral = Math.max(-3.5, Math.min(3.5, aimX - bowX));
+          desired = Math.PI - Math.max(-0.5, Math.min(0.5, Math.atan2(lateral, Math.max(0.8, dist))));
         } else {
-          const corr = Math.max(-0.09, Math.min(0.09, predictedX * 0.05));
+          // straighten for the kiss
+          const corr = Math.max(-0.09, Math.min(0.09, (bowX - tx + d.x * (dist / Math.max(0.25, Math.abs(s.speed)))) * 0.06));
           desired = Math.PI + corr;
         }
         const err = wrap(desired - s.heading);
         api.setRudder(-Math.max(-1, Math.min(1, err * 3.2)));
 
         const angErr = Math.abs(wrap(Math.PI - s.heading));
+        const vtCrab = Math.max(0.32, Math.min(1.0, Math.abs(d.x) / 0.23));
         let vt: number;
-        if (dist > 9) vt = 1.9;
-        else if (dist > 5) vt = 1.15;
-        else if (dist > 2.2) vt = 0.6;
-        else vt = 0.3;
-        if (angErr > 0.22) vt = Math.min(vt, 0.75);
-        if (Math.abs(bowX) > 2.4) vt = Math.min(vt, 0.55);
+        if (dist > 11.5) vt = 1.8;
+        else if (dist > 6) vt = 1.2;
+        else if (dist > 1.8) vt = Math.max(0.45, Math.min(1.0, vtCrab));
+        else vt = 0.4;
+        if (angErr > 0.25) vt = Math.min(vt, 0.75);
+        if (dist < 9 && dist > 1.8 && Math.abs(bowX - tx) > 2.4) vt = Math.min(vt, 0.65);
 
         let want = s.throttle;
         if (s.speed < vt - 0.1) want = s.throttle + 1;
