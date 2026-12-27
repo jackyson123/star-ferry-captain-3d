@@ -214,7 +214,8 @@ for (const t of TARGETS) {
     api.setThrottle(1);
     api.stepFrames(2, 1 / 60);
     const afterGate = api.getState();
-    // horn yield on the barge
+    // horn yield on the barge (a fresh central run brings the barge back)
+    api.start("central");
     const b = api.radarData().barges[0];
     api.setBoat({ x: Math.max(-11, Math.min(11, b.x + 1)), z: b.z + 3.2, heading: Math.PI, speed: 0 });
     api.setThrottle(1);
@@ -239,7 +240,7 @@ for (const t of TARGETS) {
       horn: { ok: hornRes.ok, courtesy: afterHorn.courtesyBonus, yieldFlash: afterHorn.yieldFlash },
       gust: { warnAlert: warn.alert, gustT: Number(gust.gustT.toFixed(2)), gustKnots: gust.gustKnots, gustWind: gust.gustWind !== null, alert: gust.alert, policeActive: Boolean(policeState.police?.active) },
       shuttle: { legs: sh.legs, leg: sh.leg, occupiedBerth: sh.occupiedBerth, targetBerthX: sh.targetBerthX, gates: sh.gates.length },
-      render: { reflection: nightState.diagnostics.reflection, post: nightState.diagnostics.post, passes: nightState.diagnostics.passes, bloom: nightState.diagnostics.bloom, reflectionCalls: nightState.diagnostics.reflectionCalls, mistLayers: nightState.pools.mistLayers, rainActive: nightState.pools.rainActive, tri: nightState.diagnostics.triangles },
+      render: ((st) => ({ reflection: st.diagnostics.reflection, post: st.diagnostics.post, passes: st.diagnostics.passes, bloom: st.diagnostics.bloom, reflectionCalls: st.diagnostics.reflectionCalls, mistLayers: st.pools.mistLayers, rainActive: st.pools.rainActive, tri: st.diagnostics.triangles }))(api.getState()),
     };
   });
   // back to a clean central run for the remaining check below
