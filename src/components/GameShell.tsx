@@ -556,8 +556,30 @@ export function GameShell() {
         ro?.disconnect();
       };
 
-      /* ---------- debug hooks for tests ---------- */
+      /* ---------- release the GL context promptly when the page goes away ---------- */
       let loseExt: WEBGL_lose_context | null = null;
+      const onPageHide = () => {
+        try {
+          const gl = canvas?.getContext("webgl2") ?? canvas?.getContext("webgl");
+          const ext = (gl as WebGLRenderingContext | null)?.getExtension("WEBGL_lose_context");
+          if (ext && !loseExt) {
+            loseExt = ext;
+            ext.loseContext();
+          }
+        } catch {
+          // nothing to release
+        }
+      };
+      window.addEventListener("pagehide", onPageHide);
+      const removePageHide = () => window.removeEventListener("pagehide", onPageHide);
+      const prevRemove = removeListeners;
+      removeListeners = () => {
+        removePageHide();
+        prevRemove?.();
+      };
+
+      /* ---------- debug hooks for tests ---------- */
+
       const snapshot = (): FerryState => ({
         ...simInstance.getHud(),
         diagnostics: worldInstance.diagnostics(),
