@@ -159,7 +159,7 @@ for (const t of TARGETS) {
   await page.evaluate(() => {
     window.__ferry.start("central");
     window.__ferry.clearBarges();
-    window.__ferry.setBoat({ x: -3.05, z: -4.8, heading: Math.PI, speed: 0.45 });
+    window.__ferry.setBoat({ x: 3.05, z: -5.0, heading: Math.PI, speed: 0.45 });
     window.__ferry.setThrottle(1);
     window.__ferry.stepFrames(10, 1 / 60);
   });
